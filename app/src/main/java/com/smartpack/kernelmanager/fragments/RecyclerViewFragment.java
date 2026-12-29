@@ -355,11 +355,13 @@ public abstract class RecyclerViewFragment extends BaseFragment {
     private void setAppBarLayoutAlpha(int alpha) {
         Activity activity;
         if ((activity = getActivity()) != null && mAppBarLayout != null && mToolBar != null) {
-            int colorPrimary = Utils.isAmoledTheme(activity) ? Color.BLACK
-                    : ViewUtils.getColorPrimaryColor(activity);
-            mAppBarLayout.setBackground(new ColorDrawable(Color.argb(alpha, Color.red(colorPrimary),
-                    Color.green(colorPrimary), Color.blue(colorPrimary))));
-            mToolBar.setTitleTextColor(Color.argb(alpha, 255, 255, 255));
+            int surfaceColor = Utils.isAmoledTheme(activity) ? Color.BLACK
+                    : ViewUtils.getColorSurfaceContainer(activity);
+            int titleColor = ViewUtils.getColorOnSurface(activity);
+            mAppBarLayout.setBackground(new ColorDrawable(Color.argb(alpha, Color.red(surfaceColor),
+                    Color.green(surfaceColor), Color.blue(surfaceColor))));
+            mToolBar.setTitleTextColor(Color.argb(alpha, Color.red(titleColor),
+                    Color.green(titleColor), Color.blue(titleColor)));
         }
     }
 
@@ -754,6 +756,13 @@ public abstract class RecyclerViewFragment extends BaseFragment {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (mPoolExecutor != null) {
+            mPoolExecutor.shutdownNow();
+            mPoolExecutor = null;
+        }
+        for (RecyclerViewItem item : mItems) {
+            item.onDestroy();
+        }
         mItems.clear();
         mRecyclerViewAdapter = null;
         setAppBarLayoutAlpha(255);
@@ -763,9 +772,6 @@ public abstract class RecyclerViewFragment extends BaseFragment {
         }
         if (mLoader != null) {
             mLoader = null;
-        }
-        for (RecyclerViewItem item : mItems) {
-            item.onDestroy();
         }
     }
 
