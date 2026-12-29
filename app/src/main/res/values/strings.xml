@@ -1292,4 +1292,15 @@
     <string name="bootloop_guard_summary">Abort Apply-on-Boot automatically if the previous boot script did not finish cleanly</string>
     <string name="bootloop_guard_triggered_title">Bootloop Guard Triggered</string>
     <string name="bootloop_guard_triggered_summary">Previous Apply-on-Boot did not complete cleanly; boot settings were skipped</string>
+
+    <!-- Overall Statistics Redesign -->
+    <string name="temperature">Temperature</string>
+    <string name="io_stats_title">I/O</string>
+    <string name="show_cpu_governor">Show CPU Governor</string>
+    <string name="show_gpu_governor">Show GPU Governor</string>
+    <string name="show_io_stats">Show I/O Stats</string>
+    <string name="not_available">N/A</string>
+    <string name="percent_format" translatable="false">%d%%</string>
+    <string name="dynamic_colors">Dynamic Colors</string>
+    <string name="dynamic_colors_summary">Adapt colors from system wallpaper on Android 12 and newer</string>
 </resources>
