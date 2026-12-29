@@ -520,7 +520,29 @@ public class GPUFreq {
     }
 
     public String getGovernor() {
-        return hasGovernor() ? Utils.readFile(GOVERNOR).trim() : "";
+        return getGovernor(true);
+    }
+
+    public String getGovernor(boolean root) {
+        return hasGovernor() ? Utils.readFile(GOVERNOR, root).trim() : "";
+    }
+
+    /**
+     * Resolves a human-readable active GPU governor label across Adreno/Mali/MediaTek/Exynos nodes,
+     * falling back gracefully when governor selection is delegated to MediaTek GED DVFS.
+     */
+    public String getDisplayGovernor() {
+        String gov = hasGovernor() ? getGovernor(true) : "";
+        if (!gov.isEmpty()) {
+            if ("dummy".equalsIgnoreCase(gov) && GPUMisc.hasGpuDvfsEnable() && GPUMisc.isGpuDvfsEnabled()) {
+                return "ged_dvfs (dummy)";
+            }
+            return gov;
+        }
+        if (GPUMisc.hasGpuDvfsEnable() && GPUMisc.isGpuDvfsEnabled()) {
+            return "ged_dvfs";
+        }
+        return "";
     }
 
     public boolean hasGovernor() {

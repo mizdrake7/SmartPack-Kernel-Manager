@@ -241,13 +241,92 @@ public class IO {
     }
 
     private String getScheduler(String path) {
-        String[] schedulers = Utils.readFile(path).split(" ");
+        return parseActiveScheduler(Utils.readFile(path));
+    }
+
+    /**
+     * Returns the primary internal block device name (e.g., "sda", "vda", "mmcblk0").
+     */
+    public String getPrimaryBlockName() {
+        if (INTERNAL == null) return "";
+        String trimmed = INTERNAL.replace("/queue", "");
+        int lastSlash = trimmed.lastIndexOf('/');
+        return lastSlash >= 0 && lastSlash + 1 < trimmed.length()
+                ? trimmed.substring(lastSlash + 1) : "";
+    }
+
+    /**
+     * Reads the active scheduler for internal storage without forcing root if readable directly.
+     */
+    public String getPrimaryScheduler() {
+        String path = getPath(Storage.Internal, SCHEDULER);
+        if (path == null) return "";
+        return parseActiveScheduler(Utils.readFile(path));
+    }
+
+    /**
+     * Reads field 13 (`ms spent doing I/Os`) for the primary internal block device from `/proc/diskstats`.
+     */
+    public long getPrimaryDiskIoMs() {
+        String dev = getPrimaryBlockName();
+        if (dev.isEmpty()) return -1L;
+        return parseDiskStatsIoMs(Utils.readFile("/proc/diskstats"), dev);
+    }
+
+    /**
+     * Extracts the bracketed `[scheduler]` token or single token from `/sys/block/.../queue/scheduler`.
+     */
+    public static String parseActiveScheduler(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "";
+        }
+        String[] schedulers = raw.trim().split("\\s+");
         for (String scheduler : schedulers) {
-            if (scheduler.startsWith("[") && scheduler.endsWith("]")) {
-                return scheduler.replace("[", "").replace("]", "");
+            if (scheduler.startsWith("[") && scheduler.endsWith("]") && scheduler.length() > 2) {
+                return scheduler.substring(1, scheduler.length() - 1);
             }
         }
-        return "";
+        return schedulers.length == 1 ? schedulers[0] : "";
+    }
+
+    /**
+     * Extracts field 13 (`ms spent doing I/Os`, 0-indexed token 12) for `blockDevice` from `/proc/diskstats`.
+     */
+    public static long parseDiskStatsIoMs(String rawDiskstats, String blockDevice) {
+        if (rawDiskstats == null || rawDiskstats.isEmpty()
+                || blockDevice == null || blockDevice.isEmpty()) {
+            return -1L;
+        }
+        for (String line : rawDiskstats.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            String[] tokens = trimmed.split("\\s+");
+            if (tokens.length >= 13 && blockDevice.equals(tokens[2])) {
+                try {
+                    return Long.parseLong(tokens[12]);
+                } catch (NumberFormatException ignored) {
+                    return -1L;
+                }
+            }
+        }
+        return -1L;
+    }
+
+    /**
+     * Computes clamped `0..100` I/O utilization % from elapsed I/O active ms and wall-clock ms.
+     */
+    public static int computeIoLoadPercent(long prevIoMs, long currIoMs,
+                                           long prevWallMs, long currWallMs) {
+        if (prevIoMs < 0 || currIoMs < 0 || prevWallMs < 0 || currWallMs <= prevWallMs) {
+            return -1;
+        }
+        long deltaIo = currIoMs - prevIoMs;
+        long deltaWall = currWallMs - prevWallMs;
+        if (deltaIo < 0) {
+            return -1;
+        }
+        int pct = Math.round((deltaIo * 100f) / deltaWall);
+        return Math.max(0, Math.min(100, pct));
     }
 
     private List<String> getSchedulers(String path) {

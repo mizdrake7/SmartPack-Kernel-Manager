@@ -33,17 +33,23 @@ import com.smartpack.kernelmanager.utils.kernel.cpuhotplug.CoreCtl;
 import com.smartpack.kernelmanager.utils.kernel.cpuhotplug.MPDecision;
 import com.smartpack.kernelmanager.utils.kernel.cpuhotplug.QcomBcl;
 import com.smartpack.kernelmanager.utils.root.Control;
+import com.smartpack.kernelmanager.utils.root.RootUtils;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Created by willi on 19.04.16.
@@ -76,6 +82,7 @@ public class CPUFreq {
     private static final String CPU_MAX_FREQ_KT = "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq_kt";
     private static final String HARD_CPU_MAX_FREQ = "/sys/kernel/cpufreq_hardlimit/scaling_max_freq";
     private static final String CPU_MIN_FREQ = "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_min_freq";
+    private static final String CPUINFO_MIN_FREQ = "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_min_freq";
     private static final String HARD_CPU_MIN_FREQ = "/sys/kernel/cpufreq_hardlimit/scaling_min_freq";
     private static final String CPU_MAX_SCREEN_OFF_FREQ = "/sys/devices/system/cpu/cpu%d/cpufreq/screen_off_max_freq";
     public static final String CPU_ONLINE = "/sys/devices/system/cpu/cpu%d/online";
@@ -135,14 +142,27 @@ public class CPUFreq {
         if (mpdecision) {
             MPDecision.enableMpdecision(false, null);
         }
+        Set<String> appliedCanonical = new HashSet<>();
         for (int i = min; i <= max; i++) {
+            String targetPath = Utils.strFormat(path, i);
+            String canonical;
+            try {
+                canonical = new File(targetPath).getCanonicalPath();
+            } catch (IOException ignored) {
+                canonical = targetPath;
+            }
+            if (!appliedCanonical.add(canonical)) {
+                continue;
+            }
             boolean offline = isOffline(i);
             if (offline) {
                 onlineCpu(i, true, false, null);
             }
-            run(Control.chmod("644", Utils.strFormat(path, i)), null, null);
-            run(Control.write(value, Utils.strFormat(path, i)), null, null);
-            run(Control.chmod("444", Utils.strFormat(path, i)), null, null);
+            File targetFile = new File(targetPath);
+            if (targetFile.exists() && !targetFile.canWrite()) {
+                run(Control.chmod("644", targetPath), null, null);
+            }
+            run(Control.write(value, targetPath), null, null);
             if (offline) {
                 onlineCpu(i, false, false, null);
             }
@@ -479,7 +499,11 @@ public class CPUFreq {
     }
 
     public int getMinFreq(int cpu, boolean forceRead) {
-        return getFreq(cpu, CPU_MIN_FREQ, forceRead);
+        int freq = getFreq(cpu, CPU_MIN_FREQ, forceRead);
+        if (freq <= 0 && Utils.existFile(Utils.strFormat(CPUINFO_MIN_FREQ, cpu))) {
+            freq = getFreq(cpu, CPUINFO_MIN_FREQ, forceRead);
+        }
+        return freq;
     }
 
     public void setMaxFreq(int freq, int min, int max, Context context) {
@@ -560,7 +584,11 @@ public class CPUFreq {
 
     public List<Integer> getFreqs(int cpu) {
         if (sFreqs.indexOfKey(cpu) < 0) {
-            if (Utils.existFile(Utils.strFormat(AVAILABLE_FREQS, cpu))) {
+            String directAvail = Utils.readFile(Utils.strFormat(AVAILABLE_FREQS, cpu));
+            List<Integer> freqs = parseAvailableFreqs(directAvail);
+            if (!freqs.isEmpty()) {
+                sFreqs.put(cpu, freqs);
+            } else if (Utils.existFile(Utils.strFormat(AVAILABLE_FREQS, cpu))) {
                 int readcpu = cpu;
                 boolean offline = isOffline(cpu);
                 if (offline) {
@@ -569,7 +597,7 @@ public class CPUFreq {
                 if (!Utils.existFile(Utils.strFormat(AVAILABLE_FREQS, cpu))) {
                     readcpu = 0;
                 }
-                List<Integer> freqs = parseAvailableFreqs(Utils.readFile(Utils.strFormat(AVAILABLE_FREQS, readcpu)));
+                freqs = parseAvailableFreqs(Utils.readFile(Utils.strFormat(AVAILABLE_FREQS, readcpu)));
                 if (!freqs.isEmpty()) {
                     sFreqs.put(cpu, freqs);
                 }
@@ -591,18 +619,18 @@ public class CPUFreq {
                 String value = Utils.readFile(file);
                 if (value != null && !value.trim().isEmpty()) {
                     String[] valueArray = value.trim().split("\\r?\\n");
-                    List<Integer> freqs = new ArrayList<>();
+                    List<Integer> tableFreqs = new ArrayList<>();
                     for (String freq : valueArray) {
                         long freqInt = Utils.strToLong(freq.trim().split("\\s+")[0]);
                         if (file.endsWith("opp_table")) {
                             freqInt /= 1000;
                         }
-                        if (freqInt > 0 && !freqs.contains((int) freqInt)) {
-                            freqs.add((int) freqInt);
+                        if (freqInt > 0 && !tableFreqs.contains((int) freqInt)) {
+                            tableFreqs.add((int) freqInt);
                         }
                     }
-                    if (!freqs.isEmpty()) {
-                        sFreqs.put(cpu, freqs);
+                    if (!tableFreqs.isEmpty()) {
+                        sFreqs.put(cpu, tableFreqs);
                     }
                 }
             }
@@ -615,23 +643,84 @@ public class CPUFreq {
         return freqs;
     }
 
+    /**
+     * Selects live frequency, always preferring {@code scaling_cur_freq} (consistent across
+     * Qualcomm and MediaTek without hardware PLL spikes) and falling back to
+     * {@code cpuinfo_cur_freq} only when {@code scaling_cur_freq} is unavailable.
+     */
+    public static int selectCurFreq(int scalingCur, int cpuinfoCur) {
+        if (scalingCur > 0) {
+            return scalingCur;
+        }
+        return Math.max(cpuinfoCur, 0);
+    }
+
+    public static class CpuLiveSnapshot {
+        public final int[] freqs;
+        public final boolean[] online;
+
+        public CpuLiveSnapshot(int[] freqs, boolean[] online) {
+            this.freqs = freqs;
+            this.online = online;
+        }
+    }
+
+    /**
+     * Reads all cores' live frequencies and online states in a single batched pass, reading
+     * {@code cpuinfo_cur_freq} only for online cores whose {@code scaling_cur_freq} is <= 0.
+     */
+    public CpuLiveSnapshot readLiveSnapshot(int count) {
+        int[] freqs = new int[count];
+        boolean[] online = new boolean[count];
+        if (count <= 0) {
+            return new CpuLiveSnapshot(freqs, online);
+        }
+        List<String> paths = new ArrayList<>(count * 2);
+        for (int i = 0; i < count; i++) {
+            paths.add(Utils.strFormat(CUR_FREQ, i));
+            String onlinePath = Utils.strFormat(CPU_ONLINE, i);
+            File cpuDir = new File("/sys/devices/system/cpu/cpu" + i);
+            if (!cpuDir.canRead() || new File(onlinePath).exists()) {
+                paths.add(onlinePath);
+            }
+        }
+        Map<String, String> values = Utils.readFilesBatch(paths, true);
+
+        int[] scalingFreqs = new int[count];
+        boolean[] coreOnline = new boolean[count];
+        List<String> fallbackPaths = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            scalingFreqs[i] = Utils.strToInt(values.get(Utils.strFormat(CUR_FREQ, i)));
+            String onlineRaw = values.get(Utils.strFormat(CPU_ONLINE, i));
+            coreOnline[i] = (onlineRaw == null || onlineRaw.isEmpty())
+                    || Utils.strToInt(onlineRaw) == 1;
+            if (coreOnline[i] && scalingFreqs[i] <= 0) {
+                fallbackPaths.add(Utils.strFormat(CPUINFO_CUR_FREQ, i));
+            }
+        }
+
+        Map<String, String> fallbackValues = fallbackPaths.isEmpty()
+                ? Collections.emptyMap()
+                : Utils.readFilesBatch(fallbackPaths, true);
+        for (int i = 0; i < count; i++) {
+            int scur = scalingFreqs[i];
+            int icur = scur > 0 ? 0 : Utils.strToInt(fallbackValues.get(Utils.strFormat(CPUINFO_CUR_FREQ, i)));
+            int cur = selectCurFreq(scur, icur);
+            freqs[i] = cur;
+            online[i] = cur > 0 && coreOnline[i];
+        }
+        return new CpuLiveSnapshot(freqs, online);
+    }
+
     public int getCurFreq(int cpu) {
-        if (Utils.existFile(Utils.strFormat(CUR_FREQ, cpu))) {
-            String value = Utils.readFile(Utils.strFormat(CUR_FREQ, cpu));
-            if (value != null && !value.isEmpty()) {
-                int freq = Utils.strToInt(value);
-                if (freq > 0) {
-                    return freq;
-                }
-            }
+        String scurRaw = Utils.readFile(Utils.strFormat(CUR_FREQ, cpu));
+        int scur = (scurRaw != null && !scurRaw.isEmpty()) ? Utils.strToInt(scurRaw) : 0;
+        if (scur > 0) {
+            return scur;
         }
-        if (Utils.existFile(Utils.strFormat(CPUINFO_CUR_FREQ, cpu))) {
-            String value = Utils.readFile(Utils.strFormat(CPUINFO_CUR_FREQ, cpu));
-            if (value != null && !value.isEmpty()) {
-                return Utils.strToInt(value);
-            }
-        }
-        return 0;
+        String icurRaw = Utils.readFile(Utils.strFormat(CPUINFO_CUR_FREQ, cpu));
+        int icur = (icurRaw != null && !icurRaw.isEmpty()) ? Utils.strToInt(icurRaw) : 0;
+        return selectCurFreq(scur, icur);
     }
 
     public void onlineCpu(int cpu, boolean online, boolean onlineSys, Context context) {
@@ -794,29 +883,53 @@ public class CPUFreq {
 
     private List<CpuPolicyInfo> discoverCpuPolicies() {
         List<CpuPolicyInfo> policies = new ArrayList<>();
+        List<String> policyNames = new ArrayList<>();
         File dir = new File(CPUFREQ_POLICY_DIR);
         File[] children = dir.listFiles();
-        if (children == null) {
+        if (children != null) {
+            for (File child : children) {
+                String name = child.getName();
+                if (child.isDirectory() && name.startsWith("policy")) {
+                    policyNames.add(name);
+                }
+            }
+        } else {
+            String lsOut = RootUtils.runAndGetOutput("ls -1 " + CPUFREQ_POLICY_DIR + " 2>/dev/null");
+            if (lsOut != null && !lsOut.isEmpty()) {
+                for (String line : lsOut.split("\\r?\\n")) {
+                    String trimmed = line.trim();
+                    if (trimmed.startsWith("policy")) {
+                        policyNames.add(trimmed);
+                    }
+                }
+            }
+        }
+        if (policyNames.isEmpty()) {
             return policies;
         }
-        for (File child : children) {
-            String name = child.getName();
-            if (!child.isDirectory() || !name.startsWith("policy")) {
-                continue;
-            }
-            String path = child.getAbsolutePath();
-            String related = Utils.readFile(path + "/related_cpus");
-            if (related.isEmpty()) {
-                related = Utils.readFile(path + "/affected_cpus");
+        List<String> paths = new ArrayList<>(policyNames.size() * 4);
+        for (String name : policyNames) {
+            String base = CPUFREQ_POLICY_DIR + "/" + name;
+            paths.add(base + "/related_cpus");
+            paths.add(base + "/affected_cpus");
+            paths.add(base + "/cpuinfo_max_freq");
+            paths.add(base + "/scaling_max_freq");
+        }
+        Map<String, String> batch = Utils.readFilesBatch(paths, true);
+        for (String name : policyNames) {
+            String path = CPUFREQ_POLICY_DIR + "/" + name;
+            String related = batch.get(path + "/related_cpus");
+            if (related == null || related.isEmpty()) {
+                related = batch.get(path + "/affected_cpus");
             }
             List<Integer> cpus = parseCpuList(related);
             if (cpus.isEmpty()) {
                 int id = Utils.strToInt(name.substring("policy".length()));
                 cpus.add(id);
             }
-            int maxFreq = Utils.strToInt(Utils.readFile(path + "/cpuinfo_max_freq"));
+            int maxFreq = Utils.strToInt(batch.get(path + "/cpuinfo_max_freq"));
             if (maxFreq <= 0) {
-                maxFreq = Utils.strToInt(Utils.readFile(path + "/scaling_max_freq"));
+                maxFreq = Utils.strToInt(batch.get(path + "/scaling_max_freq"));
             }
             if (maxFreq <= 0) {
                 List<Integer> freqs = getFreqs(cpus.get(0));
@@ -977,27 +1090,39 @@ public class CPUFreq {
         return mCpuCount;
     }
 
-    public float[] getCpuUsage() throws InterruptedException {
-        Usage[] prevUsage = getUsages();
-        Thread.sleep(500);
-        Usage[] usage = getUsages();
+    public Usage[] readUsageCounters() {
+        return getUsages();
+    }
 
+    public static float[] computeCpuUsage(Usage[] prevUsage, Usage[] usage) {
         if (prevUsage != null && usage != null) {
-            float[] pers = new float[prevUsage.length];
-            for (int i = 0; i < prevUsage.length; i++) {
+            int len = Math.min(prevUsage.length, usage.length);
+            float[] pers = new float[len];
+            for (int i = 0; i < len; i++) {
                 float prevIdle = prevUsage[i].getIdle();
                 float prevUp = prevUsage[i].getUptime();
 
                 float idle = usage[i].getIdle();
                 float up = usage[i].getUptime();
 
-                float cpu = (up - prevUp) / ((up + idle) - (prevUp + prevIdle)) * 100;
-                pers[i] = cpu < 0 ? 0 : cpu > 100 ? 100 : cpu;
+                float totalDelta = (up + idle) - (prevUp + prevIdle);
+                if (totalDelta <= 0f) {
+                    pers[i] = 0f;
+                } else {
+                    float cpu = ((up - prevUp) / totalDelta) * 100f;
+                    pers[i] = cpu < 0f ? 0f : Math.min(cpu, 100f);
+                }
             }
             return pers;
         }
-
         return null;
+    }
+
+    public float[] getCpuUsage() throws InterruptedException {
+        Usage[] prevUsage = getUsages();
+        Thread.sleep(500);
+        Usage[] usage = getUsages();
+        return computeCpuUsage(prevUsage, usage);
     }
 
     /**
@@ -1063,7 +1188,7 @@ public class CPUFreq {
         return usage;
     }
 
-    private static class Usage {
+    public static class Usage {
 
         private long[] stats;
 

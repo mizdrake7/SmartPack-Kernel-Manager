@@ -28,6 +28,7 @@ import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.SystemClock;
 import android.view.Menu;
+import android.view.MenuItem;
 
 import androidx.core.content.ContextCompat;
 
@@ -39,14 +40,17 @@ import com.smartpack.kernelmanager.fragments.RecyclerViewFragment;
 import com.smartpack.kernelmanager.fragments.kernel.BatteryFragment;
 import com.smartpack.kernelmanager.fragments.kernel.CPUFragment;
 import com.smartpack.kernelmanager.fragments.kernel.GPUFragment;
+import com.smartpack.kernelmanager.fragments.kernel.IOFragment;
 import com.smartpack.kernelmanager.fragments.kernel.VMFragment;
 import com.smartpack.kernelmanager.utils.Common;
 import com.smartpack.kernelmanager.utils.Device;
+import com.smartpack.kernelmanager.utils.Prefs;
 import com.smartpack.kernelmanager.utils.Utils;
 import com.smartpack.kernelmanager.utils.ViewUtils;
 import com.smartpack.kernelmanager.utils.kernel.battery.Battery;
 import com.smartpack.kernelmanager.utils.kernel.cpu.CPUFreq;
 import com.smartpack.kernelmanager.utils.kernel.gpu.GPUFreq;
+import com.smartpack.kernelmanager.utils.kernel.io.IO;
 import com.smartpack.kernelmanager.views.recyclerview.CardView;
 import com.smartpack.kernelmanager.views.recyclerview.CircularProgressView;
 import com.smartpack.kernelmanager.views.recyclerview.MultiItemsView;
@@ -62,18 +66,26 @@ import java.util.List;
  */
 public class OverallFragment extends RecyclerViewFragment {
 
+    private static final String KEY_SHOW_CPU_GOV = "overall_show_cpu_gov";
+    private static final String KEY_SHOW_GPU_GOV = "overall_show_gpu_gov";
+    private static final String KEY_SHOW_IO_STATS = "overall_show_io_stats";
+
     private double mBatteryRaw;
 
     private Device.MemInfo mMemInfo;
 
     private CPUFreq mCPUFreq;
     private GPUFreq mGPUFreq;
+    private IO mIO;
 
     private Integer mGPUCurFreqMhz;
     private String mCPUCurFreqText;
-    private String mCpuGovernorText, mGpuGovernorText;
-    private int mCpuLoadPercent = -1, mGpuLoadPercent = -1;
+    private String mCpuGovernorText, mGpuGovernorText, mIoSchedulerText;
+    private int mCpuLoadPercent = -1, mGpuLoadPercent = -1, mIoLoadPercent = -1;
     private long[] mPrevCpuCounters;
+    private long mPrevDiskIoMs = -1L, mPrevDiskWallMs = -1L;
+
+    private boolean mShowCpuGov = true, mShowGpuGov = true, mShowIoStats = true;
 
     private MultiStatsView mUpTime, mBatteryInfo;
     private CircularProgressView mVM;
@@ -93,7 +105,15 @@ public class OverallFragment extends RecyclerViewFragment {
 
         mCPUFreq = CPUFreq.getInstance(getActivity());
         mGPUFreq = GPUFreq.getInstance();
+        mIO = IO.getInstance();
         mMemInfo = Device.MemInfo.getInstance();
+
+        Activity activity = getActivity();
+        if (activity != null) {
+            mShowCpuGov = Prefs.getBoolean(KEY_SHOW_CPU_GOV, true, activity);
+            mShowGpuGov = Prefs.getBoolean(KEY_SHOW_GPU_GOV, true, activity);
+            mShowIoStats = Prefs.getBoolean(KEY_SHOW_IO_STATS, true, activity);
+        }
 
         addViewPagerFragment(DescriptionFragment.newInstance(getString(R.string.overall),
                 getString(R.string.overall_summary)));
@@ -117,17 +137,49 @@ public class OverallFragment extends RecyclerViewFragment {
         cardView.setOnMenuListener((cardView1, popupMenu) -> {
             Menu menu = popupMenu.getMenu();
             menu.add(Menu.NONE, 0, Menu.NONE, activity.getString(R.string.more));
+            MenuItem cpuGovItem = menu.add(Menu.NONE, 1, Menu.NONE, activity.getString(R.string.show_cpu_governor))
+                    .setCheckable(true).setChecked(mShowCpuGov);
+            MenuItem gpuGovItem = menu.add(Menu.NONE, 2, Menu.NONE, activity.getString(R.string.show_gpu_governor))
+                    .setCheckable(true).setChecked(mShowGpuGov);
+            MenuItem ioItem = menu.add(Menu.NONE, 3, Menu.NONE, activity.getString(R.string.show_io_stats))
+                    .setCheckable(true).setChecked(mShowIoStats);
             popupMenu.setOnMenuItemClickListener(item -> {
-                if (isAdded() && getActivity() != null) {
-                    Intent intent = new Intent(getActivity(), OverallActivity.class);
-                    startActivity(intent);
+                Activity current = getActivity();
+                if (!isAdded() || current == null) return false;
+                switch (item.getItemId()) {
+                    case 0:
+                        Intent intent = new Intent(current, OverallActivity.class);
+                        startActivity(intent);
+                        return true;
+                    case 1:
+                        mShowCpuGov = !mShowCpuGov;
+                        cpuGovItem.setChecked(mShowCpuGov);
+                        Prefs.saveBoolean(KEY_SHOW_CPU_GOV, mShowCpuGov, current);
+                        if (mOverallStats != null) mOverallStats.setShowCpuGovernor(mShowCpuGov);
+                        return true;
+                    case 2:
+                        mShowGpuGov = !mShowGpuGov;
+                        gpuGovItem.setChecked(mShowGpuGov);
+                        Prefs.saveBoolean(KEY_SHOW_GPU_GOV, mShowGpuGov, current);
+                        if (mOverallStats != null) mOverallStats.setShowGpuGovernor(mShowGpuGov);
+                        return true;
+                    case 3:
+                        mShowIoStats = !mShowIoStats;
+                        ioItem.setChecked(mShowIoStats);
+                        Prefs.saveBoolean(KEY_SHOW_IO_STATS, mShowIoStats, current);
+                        if (mOverallStats != null) mOverallStats.setShowIoStats(mShowIoStats);
+                        return true;
+                    default:
+                        return false;
                 }
-                return false;
             });
         });
         mOverallStats = new OverallStatsView();
-        boolean showGpu = mGPUFreq.hasCurFreq() || mGPUFreq.hasBusy();
+        boolean showGpu = mGPUFreq.hasCurFreq() || mGPUFreq.hasBusy() || mGPUFreq.hasGovernor();
         mOverallStats.setShowGpu(showGpu);
+        mOverallStats.setShowCpuGovernor(mShowCpuGov);
+        mOverallStats.setShowGpuGovernor(mShowGpuGov);
+        mOverallStats.setShowIoStats(mShowIoStats && mIO != null && mIO.supported());
         mOverallStats.setOnCpuClickListener(v -> {
             Common.setSelectedFragment(new CPUFragment());
             switchFragment();
@@ -135,6 +187,12 @@ public class OverallFragment extends RecyclerViewFragment {
         if (showGpu) {
             mOverallStats.setOnGpuClickListener(v -> {
                 Common.setSelectedFragment(new GPUFragment());
+                switchFragment();
+            });
+        }
+        if (mIO != null && mIO.supported()) {
+            mOverallStats.setOnIoClickListener(v -> {
+                Common.setSelectedFragment(new IOFragment());
                 switchFragment();
             });
         }
@@ -199,6 +257,8 @@ public class OverallFragment extends RecyclerViewFragment {
                         }
                     }
                 });
+            } else {
+                mBatteryInfo.setIcon(ViewUtils.getColoredIcon(R.drawable.ic_battery, activity));
             }
             battery.addItem(mBatteryInfo);
             items.add(battery);
@@ -238,12 +298,14 @@ public class OverallFragment extends RecyclerViewFragment {
         }
     }
 
-    private String getClusterFreqText(List<Integer> cores) {
+    private String getClusterFreqText(CPUFreq.CpuLiveSnapshot snap, List<Integer> cores) {
         int maxActive = 0;
-        for (int core : cores) {
-            int cur = mCPUFreq.getCurFreq(core);
-            if (cur > maxActive && mCPUFreq.isCPUOnline(core)) {
-                maxActive = cur;
+        if (snap != null && cores != null) {
+            for (int core : cores) {
+                if (core >= 0 && core < snap.freqs.length && snap.online[core]
+                        && snap.freqs[core] > maxActive) {
+                    maxActive = snap.freqs[core];
+                }
             }
         }
         return maxActive > 0 ? String.valueOf(maxActive / 1000) : "--";
@@ -254,27 +316,39 @@ public class OverallFragment extends RecyclerViewFragment {
         super.refreshThread();
 
         if (mCPUFreq != null) {
+            CPUFreq.CpuLiveSnapshot cpuSnap = mCPUFreq.readLiveSnapshot(mCPUFreq.getCpuCount());
             if (mCPUFreq.isBigLITTLE()) {
-                String little = getClusterFreqText(mCPUFreq.getLITTLECpuRange());
-                String big = getClusterFreqText(mCPUFreq.getBigCpuRange());
+                String little = getClusterFreqText(cpuSnap, mCPUFreq.getLITTLECpuRange());
+                String big = getClusterFreqText(cpuSnap, mCPUFreq.getBigCpuRange());
                 if (mCPUFreq.hasMidCpu()) {
-                    String mid = getClusterFreqText(mCPUFreq.getMidCpuRange());
+                    String mid = getClusterFreqText(cpuSnap, mCPUFreq.getMidCpuRange());
                     mCPUCurFreqText = little + " / " + mid + " / " + big;
                 } else {
                     mCPUCurFreqText = little + " / " + big;
                 }
             } else {
-                mCPUCurFreqText = getClusterFreqText(mCPUFreq.getBigCpuRange());
+                mCPUCurFreqText = getClusterFreqText(cpuSnap, mCPUFreq.getBigCpuRange());
             }
 
             long[] currCounters = mCPUFreq.getTotalCpuCounters();
-            if (currCounters != null && mPrevCpuCounters == null) {
-                mPrevCpuCounters = currCounters;
+            long currIoMs = mIO != null ? mIO.getPrimaryDiskIoMs() : -1L;
+            long currWallMs = SystemClock.elapsedRealtime();
+
+            boolean needInitialDelta = (currCounters != null && mPrevCpuCounters == null)
+                    || (currIoMs >= 0 && mPrevDiskIoMs < 0);
+            if (needInitialDelta) {
+                if (mPrevCpuCounters == null) mPrevCpuCounters = currCounters;
+                if (mPrevDiskIoMs < 0 && currIoMs >= 0) {
+                    mPrevDiskIoMs = currIoMs;
+                    mPrevDiskWallMs = currWallMs;
+                }
                 try {
                     Thread.sleep(120);
                 } catch (InterruptedException ignored) {
                 }
                 currCounters = mCPUFreq.getTotalCpuCounters();
+                currIoMs = mIO != null ? mIO.getPrimaryDiskIoMs() : -1L;
+                currWallMs = SystemClock.elapsedRealtime();
             }
             if (currCounters != null && mPrevCpuCounters != null) {
                 int load = CPUFreq.computeTotalCpuUsagePercent(mPrevCpuCounters, currCounters);
@@ -282,6 +356,14 @@ public class OverallFragment extends RecyclerViewFragment {
                     mCpuLoadPercent = load;
                 }
                 mPrevCpuCounters = currCounters;
+            }
+            if (currIoMs >= 0 && mPrevDiskIoMs >= 0) {
+                int ioLoad = IO.computeIoLoadPercent(mPrevDiskIoMs, currIoMs, mPrevDiskWallMs, currWallMs);
+                if (ioLoad >= 0) {
+                    mIoLoadPercent = ioLoad;
+                }
+                mPrevDiskIoMs = currIoMs;
+                mPrevDiskWallMs = currWallMs;
             }
             String cpuGov = mCPUFreq.getGovernor(mCPUFreq.getBigCpu(), false);
             mCpuGovernorText = cpuGov != null ? cpuGov.trim() : "";
@@ -297,14 +379,27 @@ public class OverallFragment extends RecyclerViewFragment {
         } else {
             mGpuLoadPercent = -1;
         }
-        String gpuGov = mGPUFreq.hasGovernor() ? mGPUFreq.getGovernor().trim() : "";
-        mGpuGovernorText = "dummy".equalsIgnoreCase(gpuGov) ? "" : gpuGov;
+        mGpuGovernorText = mGPUFreq.getDisplayGovernor();
 
-        mDeviceToatlTime = Utils.getDurationBreakdown(SystemClock.elapsedRealtime());
-        mDeviceAwakeTime = Utils.getDurationBreakdown(SystemClock.uptimeMillis());
-        mAwakePercentage = Math.round((float) (SystemClock.uptimeMillis() * 100) / SystemClock.elapsedRealtime());
-        mDeviceDeepsleepTime = Utils.getDurationBreakdown(SystemClock.elapsedRealtime() - SystemClock.uptimeMillis());
-        mDeepSleepPercentage = Math.round((float) ((SystemClock.elapsedRealtime() - SystemClock.uptimeMillis()) * 100) / SystemClock.elapsedRealtime());
+        if (mIO != null && mIO.supported()) {
+            String sched = mIO.getPrimaryScheduler();
+            String dev = mIO.getPrimaryBlockName();
+            if (!sched.isEmpty() && !dev.isEmpty()) {
+                mIoSchedulerText = dev + " • " + sched;
+            } else {
+                mIoSchedulerText = sched;
+            }
+        } else {
+            mIoSchedulerText = "";
+        }
+
+        long elapsedMs = SystemClock.elapsedRealtime();
+        long uptimeMs = SystemClock.uptimeMillis();
+        mDeviceToatlTime = Utils.getDurationBreakdown(elapsedMs);
+        mDeviceAwakeTime = Utils.getDurationBreakdown(uptimeMs);
+        mAwakePercentage = elapsedMs > 0 ? Math.round((float) (uptimeMs * 100) / elapsedMs) : 0;
+        mDeviceDeepsleepTime = Utils.getDurationBreakdown(Math.max(0L, elapsedMs - uptimeMs));
+        mDeepSleepPercentage = elapsedMs > 0 ? Math.round((float) (Math.max(0L, elapsedMs - uptimeMs) * 100) / elapsedMs) : 0;
 
         mBatteryLevel = Battery.getBatteryLevel();
         mBatteryVolt = Battery.getBatteryVoltage();
@@ -331,15 +426,23 @@ public class OverallFragment extends RecyclerViewFragment {
         }
 
         if (mOverallStats != null) {
+            String na = getString(R.string.not_available);
             String cpuFreqStr = mCPUCurFreqText != null ? mCPUCurFreqText + getString(R.string.mhz) : "--";
             String cpuSub = (mCpuGovernorText != null && !mCpuGovernorText.isEmpty())
-                    ? mCpuGovernorText : getString(R.string.cpu_freq);
+                    ? mCpuGovernorText : na;
+            mOverallStats.setShowCpuGovernor(mShowCpuGov);
             mOverallStats.setCpuMetrics(cpuFreqStr, mCpuLoadPercent, cpuSub);
 
             String gpuFreqStr = mGPUCurFreqMhz != null ? mGPUCurFreqMhz + getString(R.string.mhz) : "--";
             String gpuSub = (mGpuGovernorText != null && !mGpuGovernorText.isEmpty())
-                    ? mGpuGovernorText : getString(R.string.gpu_freq);
+                    ? mGpuGovernorText : na;
+            mOverallStats.setShowGpuGovernor(mShowGpuGov);
             mOverallStats.setGpuMetrics(gpuFreqStr, mGpuLoadPercent, gpuSub);
+
+            mOverallStats.setShowIoStats(mShowIoStats && mIO != null && mIO.supported());
+            String ioSchedStr = (mIoSchedulerText != null && !mIoSchedulerText.isEmpty())
+                    ? mIoSchedulerText : na;
+            mOverallStats.setIoMetrics(ioSchedStr, mIoLoadPercent);
         }
         if (mTemperature != null) {
             mTemperature.setBattery(mBatteryRaw);

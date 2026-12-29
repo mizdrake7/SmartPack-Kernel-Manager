@@ -586,6 +586,7 @@ public class CPUFragment extends RecyclerViewFragment {
         }
     }
 
+    private CPUFreq.Usage[] mPrevUsageSnapshot;
     private float[] mCPUUsages;
     private boolean[] mCPUStates;
     private int[] mCPUFreqs;
@@ -616,31 +617,36 @@ public class CPUFragment extends RecyclerViewFragment {
     protected void refreshThread() {
         super.refreshThread();
 
-        try {
-            mCPUUsages = mCPUFreq.getCpuUsage();
-        } catch (InterruptedException e) {
-            e.printStackTrace();
+        CPUFreq.Usage[] currUsage = mCPUFreq.readUsageCounters();
+        if (currUsage != null && mPrevUsageSnapshot == null) {
+            mPrevUsageSnapshot = currUsage;
+            try {
+                Thread.sleep(120);
+            } catch (InterruptedException ignored) {
+            }
+            currUsage = mCPUFreq.readUsageCounters();
+        }
+        if (currUsage != null && mPrevUsageSnapshot != null) {
+            float[] usages = CPUFreq.computeCpuUsage(mPrevUsageSnapshot, currUsage);
+            if (usages != null) {
+                mCPUUsages = usages;
+            }
+            mPrevUsageSnapshot = currUsage;
         }
 
         int count = mCPUFreq.getCpuCount();
-        boolean[] states = new boolean[count];
-        int[] freqs = new int[count];
-        for (int i = 0; i < count; i++) {
-            int cur = mCPUFreq.getCurFreq(i);
-            freqs[i] = cur;
-            states[i] = cur > 0 && mCPUFreq.isCPUOnline(i);
-        }
-        mCPUStates = states;
-        mCPUFreqs = freqs;
+        CPUFreq.CpuLiveSnapshot snapshot = mCPUFreq.readLiveSnapshot(count);
+        mCPUStates = snapshot.online;
+        mCPUFreqs = snapshot.freqs;
 
-        if (mBigFreqs == null) {
+        if (mBigFreqs == null || mBigFreqs.isEmpty()) {
             mBigFreqs = mCPUFreq.getFreqs(mCPUFreq.getBigCpu());
         }
         if (mCPUFreq.isBigLITTLE()) {
-            if (mLittleFreqs == null) {
+            if (mLittleFreqs == null || mLittleFreqs.isEmpty()) {
                 mLittleFreqs = mCPUFreq.getFreqs(mCPUFreq.getLITTLECpu());
             }
-            if (mCPUFreq.hasMidCpu() && mMidFreqs == null) {
+            if (mCPUFreq.hasMidCpu() && (mMidFreqs == null || mMidFreqs.isEmpty())) {
                 mMidFreqs = mCPUFreq.getFreqs(mCPUFreq.getMidCpu());
             }
         }
@@ -758,21 +764,30 @@ public class CPUFragment extends RecyclerViewFragment {
         }
 
         if (mCPUFreqs != null && mCPUStates != null) {
-            refreshFreqGraph(mCPUFreqs, mCPUStates, mCPUFreqGraphBig, mCPUFreq.getBigCpuRange(), mBigFreqs);
+            refreshFreqGraph(mCPUFreqs, mCPUStates, mCPUFreqGraphBig, mCPUFreq.getBigCpuRange(),
+                    mBigFreqs, mCPUMaxFreqBig);
             refreshCores(mCoresBig, mCPUFreqs, mCPUStates);
             if (mCPUFreq.isBigLITTLE()) {
-                refreshFreqGraph(mCPUFreqs, mCPUStates, mCPUFreqGraphLITTLE, mCPUFreq.getLITTLECpuRange(), mLittleFreqs);
+                refreshFreqGraph(mCPUFreqs, mCPUStates, mCPUFreqGraphLITTLE, mCPUFreq.getLITTLECpuRange(),
+                        mLittleFreqs, mCPUMaxFreqLITTLE);
                 refreshCores(mCoresLITTLE, mCPUFreqs, mCPUStates);
                 if (mCPUFreq.hasMidCpu()) {
-                    refreshFreqGraph(mCPUFreqs, mCPUStates, mCPUFreqGraphMid, mCPUFreq.getMidCpuRange(), mMidFreqs);
+                    refreshFreqGraph(mCPUFreqs, mCPUStates, mCPUFreqGraphMid, mCPUFreq.getMidCpuRange(),
+                            mMidFreqs, mCPUMaxFreqMid);
                     refreshCores(mCoresMid, mCPUFreqs, mCPUStates);
                 }
             }
         }
     }
 
+    @Override
+    public void onPause() {
+        super.onPause();
+        mPrevUsageSnapshot = null;
+    }
+
     private void refreshFreqGraph(int[] freqs, boolean[] states, XYGraphView graph, List<Integer> cores,
-                                  List<Integer> availableFreqs) {
+                                  List<Integer> availableFreqs, int fallbackMaxFreq) {
         if (graph == null || freqs == null || states == null || cores == null) {
             return;
         }
@@ -787,12 +802,15 @@ public class CPUFragment extends RecyclerViewFragment {
             graph.addPercentage(0);
             return;
         }
-        int maxFreq = 0;
+        int maxFreq = fallbackMaxFreq;
         if (availableFreqs != null && !availableFreqs.isEmpty()) {
             maxFreq = availableFreqs.get(availableFreqs.size() - 1);
         }
+        if (maxFreq <= 0) {
+            maxFreq = curFreq;
+        }
         graph.setText((curFreq / 1000) + getString(R.string.mhz));
-        int pct = maxFreq > 0 ? Math.round((curFreq * 100f) / maxFreq) : 0;
+        int pct = Math.round((curFreq * 100f) / maxFreq);
         graph.addPercentage(Math.max(0, Math.min(100, pct)));
     }
 

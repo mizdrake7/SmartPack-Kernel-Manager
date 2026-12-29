@@ -38,6 +38,14 @@ public class FreqParsingTest {
     }
 
     @Test
+    public void selectCurFreq_prefersScalingWithCpuinfoFallback() {
+        assertEquals(650000, CPUFreq.selectCurFreq(650000, 1600000));
+        assertEquals(1800000, CPUFreq.selectCurFreq(1800000, 1900000));
+        assertEquals(1900000, CPUFreq.selectCurFreq(0, 1900000));
+        assertEquals(0, CPUFreq.selectCurFreq(0, 0));
+    }
+
+    @Test
     public void gpuToMhz_normalizesHzKhzAndMhz() {
         assertEquals(1072, GPUFreq.toMhz(1072000000L));
         assertEquals(990, GPUFreq.toMhz(990000L));
