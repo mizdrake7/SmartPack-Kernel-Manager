@@ -19,8 +19,6 @@
  */
 package com.smartpack.kernelmanager.fragments.other;
 
-import com.google.android.material.snackbar.Snackbar;
-import com.smartpack.kernelmanager.R;
 import com.smartpack.kernelmanager.fragments.RecyclerViewFragment;
 import com.smartpack.kernelmanager.utils.WebpageReader;
 import com.smartpack.kernelmanager.utils.other.Contributors;
@@ -34,8 +32,11 @@ import java.util.List;
  */
 public class ContributorsFragment extends RecyclerViewFragment {
 
+    private static final String CONTRIBUTORS_API_URL =
+            "https://api.github.com/repos/mizdrake7/SmartPack-Kernel-Manager/contributors?per_page=100";
+
     private WebpageReader mWebpageReader;
-    private Snackbar mErrorBar;
+    private boolean mPopulated;
 
     @Override
     public int getSpanCount() {
@@ -45,14 +46,6 @@ public class ContributorsFragment extends RecyclerViewFragment {
     @Override
     protected boolean showViewPager() {
         return false;
-    }
-
-    @Override
-    public void onViewFinished() {
-        super.onViewFinished();
-        if (mErrorBar != null) {
-            error();
-        }
     }
 
     @Override
@@ -68,31 +61,35 @@ public class ContributorsFragment extends RecyclerViewFragment {
             mWebpageReader = new WebpageReader(getActivity(), new WebpageReader.WebpageListener() {
                 @Override
                 public void onSuccess(String url, String raw, CharSequence html) {
-                    if (!isAdded()) return;
+                    if (!isAdded() || getActivity() == null) return;
                     hideProgress();
                     Contributors contributors = new Contributors(raw);
                     if (contributors.readable()) {
-                        for (final Contributors.Contributor contributor : contributors.getContributors()) {
-                            addItem(new ContributorView(contributor));
-                        }
+                        populateList(Contributors.mergeContributors(
+                                contributors.getContributors(),
+                                Contributors.getRecentContributors()));
                     } else {
-                        error();
+                        populateList(Contributors.getRecentContributors());
                     }
                 }
 
                 @Override
                 public void onFailure(String url) {
-                    error();
+                    if (!isAdded() || getActivity() == null) return;
+                    hideProgress();
+                    populateList(Contributors.getRecentContributors());
                 }
             });
-            mWebpageReader.get("https://api.github.com/repos/SmartPack/SmartPack-Kernel-Manager/contributors");
+            mWebpageReader.get(CONTRIBUTORS_API_URL);
         }
     }
 
-    private void error() {
-        hideProgress();
-        mErrorBar = Snackbar.make(getRootView(), R.string.no_internet, Snackbar.LENGTH_INDEFINITE);
-        mErrorBar.show();
+    private void populateList(List<Contributors.Contributor> contributors) {
+        if (mPopulated) return;
+        mPopulated = true;
+        for (Contributors.Contributor contributor : contributors) {
+            addItem(new ContributorView(contributor));
+        }
     }
 
     @Override
@@ -102,10 +99,7 @@ public class ContributorsFragment extends RecyclerViewFragment {
             mWebpageReader.cancel();
             mWebpageReader = null;
         }
-        if (mErrorBar != null) {
-            mErrorBar.dismiss();
-            mErrorBar = null;
-        }
+        mPopulated = false;
     }
 
 }

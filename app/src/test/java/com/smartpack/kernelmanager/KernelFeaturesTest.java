@@ -12,7 +12,10 @@ import com.smartpack.kernelmanager.utils.kernel.battery.BatteryMonitor;
 import com.smartpack.kernelmanager.utils.kernel.cpu.CPUFreq;
 import com.smartpack.kernelmanager.utils.kernel.cpu.Uclamp;
 import com.smartpack.kernelmanager.utils.kernel.devfreq.Devfreq;
+import com.smartpack.kernelmanager.utils.kernel.io.IO;
+import com.smartpack.kernelmanager.utils.other.Contributors;
 import com.smartpack.kernelmanager.utils.tools.Backup;
+import com.smartpack.kernelmanager.utils.tools.UpdateCheck;
 
 import org.junit.Test;
 
@@ -96,5 +99,61 @@ public class KernelFeaturesTest {
         long[] curr = CPUFreq.parseTotalCpuCounters("cpu  1250 100 600 8650 200 50 50 0 0 0");
         // active delta = 350, idle delta = 650, total = 1000 => 35%
         assertEquals(35, CPUFreq.computeTotalCpuUsagePercent(prev, curr));
+    }
+
+    @Test
+    public void parsesIoSchedulerAndComputesDiskLoad() {
+        assertEquals("mq-deadline", IO.parseActiveScheduler("none [mq-deadline] kyber bfq"));
+        assertEquals("none", IO.parseActiveScheduler("none"));
+        assertEquals("", IO.parseActiveScheduler(""));
+
+        String diskstats = ""
+                + "   8       0 sda 1200 50 4000 800 300 20 1200 400 0 950 1200\n"
+                + " 179       0 mmcblk0 100 0 200 50 40 0 100 20 0 420 70\n";
+        assertEquals(950L, IO.parseDiskStatsIoMs(diskstats, "sda"));
+        assertEquals(420L, IO.parseDiskStatsIoMs(diskstats, "mmcblk0"));
+        assertEquals(-1L, IO.parseDiskStatsIoMs(diskstats, "nvme0n1"));
+
+        assertEquals(45, IO.computeIoLoadPercent(950L, 1400L, 10_000L, 11_000L));
+        assertEquals(100, IO.computeIoLoadPercent(950L, 2500L, 10_000L, 11_000L));
+        assertEquals(-1, IO.computeIoLoadPercent(950L, 1400L, 10_000L, 10_000L));
+    }
+
+    @Test
+    public void returnsDeduplicatedRecentContributors() {
+        List<Contributors.Contributor> recent = Contributors.getRecentContributors();
+        assertEquals(5, recent.size());
+        assertEquals("mizdrake7", recent.get(0).getLogin());
+        assertEquals(31, recent.get(0).getContributions());
+        assertEquals("Gabriel2392", recent.get(1).getLogin());
+        assertEquals(13, recent.get(1).getContributions());
+        for (int i = 1; i < recent.size(); i++) {
+            assertTrue(recent.get(i - 1).getContributions() >= recent.get(i).getContributions());
+        }
+
+        List<Contributors.Contributor> remote = Arrays.asList(
+                new Contributors.Contributor("Grarak", "Grarak", "", 1183),
+                new Contributors.Contributor("sunilpaulmathew", "sunilpaulmathew", "", 1015),
+                new Contributors.Contributor("mizdrake7", "", "https://avatars.githubusercontent.com/u/1", 28)
+        );
+        List<Contributors.Contributor> merged = Contributors.mergeContributors(remote, recent);
+        assertEquals(7, merged.size());
+        assertEquals("Grarak", merged.get(0).getLogin());
+        assertEquals(1183, merged.get(0).getContributions());
+        assertEquals("mizdrake7", merged.get(2).getLogin());
+        assertEquals("MAdMiZ", merged.get(2).getDisplayName());
+        assertEquals(31, merged.get(2).getContributions());
+
+        Contributors empty = new Contributors("");
+        assertFalse(empty.readable());
+        assertEquals(0, empty.length());
+    }
+
+    @Test
+    public void comparesGitHubReleaseVersions() {
+        assertTrue(UpdateCheck.compareVersions("v18.1", "v18.0") > 0);
+        assertTrue(UpdateCheck.compareVersions("18.0.1", "v18.0") > 0);
+        assertEquals(0, UpdateCheck.compareVersions("v18.0", "18.0"));
+        assertTrue(UpdateCheck.compareVersions("v17.9", "v18.0") < 0);
     }
 }

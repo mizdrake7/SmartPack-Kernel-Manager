@@ -24,7 +24,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Created by willi on 23.07.16.
@@ -34,7 +38,7 @@ public class Contributors {
     private JSONArray mContributorsJSON;
 
     public Contributors(String json) {
-        if (json != null && json.isEmpty()) {
+        if (json == null || json.trim().isEmpty()) {
             return;
         }
         try {
@@ -43,8 +47,66 @@ public class Contributors {
         }
     }
 
+    /**
+     * Returns deduplicated non-bot contributors from the repository's recent 3-year git history,
+     * ordered by descending commit count.
+     */
+    public static List<Contributor> getRecentContributors() {
+        List<Contributor> contributors = new ArrayList<>();
+        // MAdMiZ <mizdrake7@gmail.com> + Christopher Keith Irvine <Mizdrake7@gmail.com>
+        contributors.add(new Contributor("mizdrake7", "MAdMiZ",
+                "https://github.com/mizdrake7.png", 31));
+        contributors.add(new Contributor("Gabriel2392", "Gabriel2392",
+                "https://github.com/Gabriel2392.png", 13));
+        contributors.add(new Contributor("itsprofessorX", "Professor",
+                "https://github.com/itsprofessorX.png", 4));
+        contributors.add(new Contributor("awawa42", "awawa42",
+                "https://github.com/awawa42.png", 4));
+        contributors.add(new Contributor("DragonEmperor9480", "DragonEmperor9480",
+                "https://github.com/DragonEmperor9480.png", 1));
+        return Collections.unmodifiableList(contributors);
+    }
+
+    /**
+     * Merges remote GitHub contributors with local recent 3-year contributors, deduplicating by
+     * case-insensitive login, enriching display names, and sorting descending by commits.
+     */
+    public static List<Contributor> mergeContributors(List<Contributor> remote,
+                                                      List<Contributor> recent) {
+        Map<String, Contributor> byLogin = new LinkedHashMap<>();
+        if (recent != null) {
+            for (Contributor c : recent) {
+                if (c != null && c.getLogin() != null) {
+                    byLogin.put(c.getLogin().toLowerCase(Locale.ROOT), c);
+                }
+            }
+        }
+        List<Contributor> merged = new ArrayList<>();
+        if (remote != null) {
+            for (Contributor c : remote) {
+                if (c == null || c.getLogin() == null) continue;
+                String key = c.getLogin().toLowerCase(Locale.ROOT);
+                Contributor localMatch = byLogin.remove(key);
+                if (localMatch != null) {
+                    String avatar = (c.getAvatarUrl() != null && !c.getAvatarUrl().isEmpty())
+                            ? c.getAvatarUrl() : localMatch.getAvatarUrl();
+                    int commits = Math.max(c.getContributions(), localMatch.getContributions());
+                    merged.add(new Contributor(c.getLogin(), localMatch.getDisplayName(), avatar, commits));
+                } else {
+                    merged.add(c);
+                }
+            }
+        }
+        merged.addAll(byLogin.values());
+        Collections.sort(merged, (a, b) -> Integer.compare(b.getContributions(), a.getContributions()));
+        return merged;
+    }
+
     public List<Contributor> getContributors() {
         List<Contributor> contributors = new ArrayList<>();
+        if (mContributorsJSON == null) {
+            return contributors;
+        }
         for (int i = 0; i < length(); i++) {
             try {
                 contributors.add(new Contributor(mContributorsJSON.getJSONObject(i)));
@@ -55,7 +117,7 @@ public class Contributors {
     }
 
     public int length() {
-        return mContributorsJSON.length();
+        return mContributorsJSON != null ? mContributorsJSON.length() : 0;
     }
 
     public boolean readable() {
@@ -65,21 +127,45 @@ public class Contributors {
     public static class Contributor {
 
         private final JSONObject mContributorJSON;
+        private final String mLogin;
+        private final String mDisplayName;
+        private final String mAvatarUrl;
+        private final int mContributions;
 
         Contributor(JSONObject object) {
             mContributorJSON = object;
+            mLogin = null;
+            mDisplayName = null;
+            mAvatarUrl = null;
+            mContributions = 0;
+        }
+
+        public Contributor(String login, String displayName, String avatarUrl, int contributions) {
+            mContributorJSON = null;
+            mLogin = login;
+            mDisplayName = displayName;
+            mAvatarUrl = avatarUrl;
+            mContributions = contributions;
         }
 
         public int getContributions() {
-            return getInt();
+            return mContributorJSON != null ? getInt() : mContributions;
         }
 
         public String getAvatarUrl() {
-            return getString("avatar_url");
+            return mContributorJSON != null ? getString("avatar_url") : mAvatarUrl;
         }
 
         public String getLogin() {
-            return getString("login");
+            return mContributorJSON != null ? getString("login") : mLogin;
+        }
+
+        public String getDisplayName() {
+            if (mContributorJSON != null) {
+                String name = getString("name");
+                return (name != null && !name.trim().isEmpty()) ? name : getLogin();
+            }
+            return (mDisplayName != null && !mDisplayName.trim().isEmpty()) ? mDisplayName : mLogin;
         }
 
         private String getString(String key) {

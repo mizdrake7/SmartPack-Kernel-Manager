@@ -54,11 +54,26 @@ public class ContributorView extends RecyclerViewItem {
         MaterialTextView name = view.findViewById(R.id.name);
         MaterialTextView contributions = view.findViewById(R.id.contributions);
 
-        ViewUtils.loadImagefromUrl(mContributor.getAvatarUrl(), image).execute();
-        name.setText(mContributor.getLogin());
+        image.setImageResource(R.drawable.ic_people);
+        String avatarUrl = mContributor.getAvatarUrl();
+        if (avatarUrl != null && !avatarUrl.trim().isEmpty()) {
+            ViewUtils.loadImagefromUrl(avatarUrl, image).execute();
+        }
+
+        String displayName = mContributor.getDisplayName();
+        String login = mContributor.getLogin();
+        if (displayName != null && login != null && !displayName.equalsIgnoreCase(login)) {
+            name.setText(displayName + " (" + login + ")");
+        } else {
+            name.setText(login != null ? login : displayName);
+        }
         contributions.setText(view.getResources().getString(R.string.commits, mContributor.getContributions()));
 
-        view.setOnClickListener(v -> Utils.launchUrl("https://github.com/SmartPack/SmartPack-Kernel-Manager/commits?author=" + mContributor.getLogin(), (Activity) v.getContext()));
+        if (login != null && !login.trim().isEmpty()) {
+            view.setOnClickListener(v -> Utils.launchUrl(
+                    "https://github.com/mizdrake7/SmartPack-Kernel-Manager/commits?author=" + login,
+                    (Activity) v.getContext()));
+        }
     }
 
 }
