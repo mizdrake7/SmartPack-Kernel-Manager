@@ -80,7 +80,7 @@ public class AboutFragment extends RecyclerViewFragment {
         about.setText(getString(R.string.app_name));
 
         DescriptionView versioninfo = new DescriptionView();
-        versioninfo.setDrawable(getResources().getDrawable(R.drawable.ic_on_boot_notification));
+        versioninfo.setDrawable(sCommonUtils.getDrawable(R.mipmap.ic_launcher, requireActivity()));
         versioninfo.setTitle(getString(R.string.version,"").replace(": ", ""));
         versioninfo.setSummary(((Utils.isDonated() || !Utils.isFDroidFlavor(requireActivity())) ? " Pro " : " ") + BuildConfig.VERSION_NAME);
         versioninfo.setOnItemClickListener(item -> {
@@ -107,7 +107,7 @@ public class AboutFragment extends RecyclerViewFragment {
         sourcecode.setDrawable(getResources().getDrawable(R.drawable.ic_source));
         sourcecode.setTitle(getString(R.string.source_code));
         sourcecode.setSummary(getString(R.string.source_code_summary));
-        sourcecode.setOnItemClickListener(item -> Utils.launchUrl("https://github.com/SmartPack/SmartPack-Kernel-Manager", requireActivity()));
+        sourcecode.setOnItemClickListener(item -> Utils.launchUrl("https://github.com/mizdrake7/SmartPack-Kernel-Manager", requireActivity()));
 
         DescriptionView changelogs = new DescriptionView();
         changelogs.setDrawable(getResources().getDrawable(R.drawable.ic_changelog));
@@ -126,8 +126,9 @@ public class AboutFragment extends RecyclerViewFragment {
         appStore.setDrawable(getResources().getDrawable(Utils.isFDroidFlavor(requireActivity()) ? R.drawable.ic_fdroid : R.drawable.ic_playstore));
         appStore.setTitle(getString(Utils.isFDroidFlavor(requireActivity()) ? R.string.fdroid : R.string.playstore));
         appStore.setSummary(getString(Utils.isFDroidFlavor(requireActivity()) ? R.string.fdroid_summary : R.string.playstore_summary));
-        appStore.setOnItemClickListener(item -> Utils.launchUrl(Utils.isFDroidFlavor(requireActivity()) ? "https://f-droid.org/packages/com.smartpack.kernelmanager" :
-                "https://play.google.com/store/apps/details?id=com.smartpack.kernelmanager.pro", requireActivity()));
+        appStore.setOnItemClickListener(item -> Utils.launchUrl(Utils.isFDroidFlavor(requireActivity())
+                ? "https://github.com/mizdrake7/SmartPack-Kernel-Manager/releases"
+                : "https://play.google.com/store/apps/details?id=com.smartpack.kernelmanager.pro", requireActivity()));
 
         DescriptionView donatetome = new DescriptionView();
         donatetome.setDrawable(getResources().getDrawable(R.drawable.ic_donate));
@@ -144,7 +145,8 @@ public class AboutFragment extends RecyclerViewFragment {
             shareapp.setAction(Intent.ACTION_SEND);
             shareapp.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.app_name));
             shareapp.putExtra(Intent.EXTRA_TEXT, getString(R.string.share_app_message,BuildConfig.VERSION_NAME)
-                    + (Utils.isFDroidFlavor(requireActivity()) ? " F-Droid: https://f-droid.org/packages/com.smartpack.kernelmanager"
+                    + (Utils.isFDroidFlavor(requireActivity())
+                    ? " Releases: https://github.com/mizdrake7/SmartPack-Kernel-Manager/releases"
                     : " Google Play: https://play.google.com/store/apps/details?id=com.smartpack.kernelmanager.pro"));
             shareapp.setType("text/plain");
             Intent shareIntent = Intent.createChooser(shareapp, null);

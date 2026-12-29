@@ -49,6 +49,7 @@ import androidx.preference.PreferenceViewHolder;
 import androidx.preference.SwitchPreferenceCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.color.DynamicColors;
 import com.smartpack.kernelmanager.R;
 import com.smartpack.kernelmanager.activities.BannerResizerActivity;
 import com.smartpack.kernelmanager.activities.MainActivity;
@@ -83,6 +84,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
     private static final String KEY_USER_INTERFACE = "user_interface";
     private static final String KEY_DARK_THEME = "darktheme";
     private static final String KEY_AMOLED_THEME = "amoledtheme";
+    private static final String KEY_DYNAMIC_COLORS = "dynamic_colors";
     private static final String KEY_MATERIAL_ICON = "materialicon";
     private static final String KEY_BANNER_RESIZER = "banner_resizer";
     private static final String KEY_HIDE_BANNER = "hide_banner";
@@ -154,6 +156,15 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
 
         findPreference(KEY_DARK_THEME).setOnPreferenceChangeListener(this);
         findPreference(KEY_AMOLED_THEME).setOnPreferenceChangeListener(this);
+        SwitchPreferenceCompat dynamicColors = findPreference(KEY_DYNAMIC_COLORS);
+        if (dynamicColors != null) {
+            if (DynamicColors.isDynamicColorAvailable()) {
+                dynamicColors.setOnPreferenceChangeListener(this);
+            } else {
+                ((PreferenceCategory) Objects.requireNonNull(findPreference(KEY_USER_INTERFACE)))
+                        .removePreference(dynamicColors);
+            }
+        }
         findPreference(KEY_BANNER_RESIZER).setOnPreferenceClickListener(this);
         findPreference(KEY_HIDE_BANNER).setOnPreferenceChangeListener(this);
         findPreference(KEY_ACCENT_COLOR).setOnPreferenceClickListener(this);
@@ -170,7 +181,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
             getPreferenceScreen().removePreference(sectionSecurity);
         }
 
-        if (!UpdateCheck.isSignatureMatched(getActivity()) || Utils.isFDroidFlavor(requireActivity())) {
+        if (!Utils.isFDroidFlavor(requireActivity()) && !UpdateCheck.isSignatureMatched(requireActivity())) {
             PreferenceCategory appSettings = findPreference(KEY_APP_SETTINGS);
             if (appSettings != null) {
                 getPreferenceScreen().removePreference(appSettings);
@@ -221,6 +232,7 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
             case KEY_FORCE_ENGLISH:
             case KEY_DARK_THEME:
             case KEY_AMOLED_THEME:
+            case KEY_DYNAMIC_COLORS:
                 relaunchActivity();
                 return true;
             case KEY_MATERIAL_ICON:
@@ -299,10 +311,8 @@ public class SettingsFragment extends PreferenceFragmentCompat implements
         String key = preference.getKey();
         switch (key) {
             case KEY_UPDATE_CHECK:
-                if (Build.VERSION.SDK_INT >= 23) {
-                    UpdateCheck.isManualUpdate(true);
-                    new UpdateCheck().initialize(0, requireActivity());
-                }
+                UpdateCheck.isManualUpdate(true);
+                new UpdateCheck().initialize(0, requireActivity());
                 return true;
             case KEY_RESET_SETTINGS:
                 new Dialog(requireActivity())

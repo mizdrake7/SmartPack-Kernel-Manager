@@ -37,6 +37,7 @@ import com.smartpack.kernelmanager.utils.Utils;
 import com.smartpack.kernelmanager.utils.root.RootUtils;
 import com.smartpack.kernelmanager.views.dialog.Dialog;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -47,6 +48,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -60,10 +62,14 @@ import in.sunilpaulmathew.sCommon.CommonUtils.sExecutor;
 
 public class UpdateCheck {
 
+    public static final String RELEASES_PAGE_URL =
+            "https://github.com/mizdrake7/SmartPack-Kernel-Manager/releases";
+    private static final String LATEST_RELEASE_API_URL =
+            "https://api.github.com/repos/mizdrake7/SmartPack-Kernel-Manager/releases/latest";
+
     private static boolean mManualUpdate = false;
-    private static int mVersionCode = 0;
     private static JSONObject mJSONObject = null;
-    private static String mChangeLog = null, mSHA1 = null, mReleaseURL = null, mVersionName = null;
+    private static String mChangeLog = null, mReleaseURL = null, mVersionName = null;
 
     public UpdateCheck() {
     }
@@ -82,12 +88,51 @@ public class UpdateCheck {
         return mKey.equals(mKeyAPK);
     }
 
+    /**
+     * Compares two dotted version strings (ignoring leading {@code v}), returning positive when
+     * {@code latest} is newer than {@code current}.
+     */
+    public static int compareVersions(String latest, String current) {
+        if (latest == null || latest.trim().isEmpty()) return -1;
+        if (current == null || current.trim().isEmpty()) return 1;
+        String[] a = latest.trim().replaceFirst("^[vV]", "").split("\\.");
+        String[] b = current.trim().replaceFirst("^[vV]", "").split("\\.");
+        int maxLen = Math.max(a.length, b.length);
+        for (int i = 0; i < maxLen; i++) {
+            int va = i < a.length ? parseNumericPrefix(a[i]) : 0;
+            int vb = i < b.length ? parseNumericPrefix(b[i]) : 0;
+            if (va != vb) {
+                return Integer.compare(va, vb);
+            }
+        }
+        return 0;
+    }
+
+    private static int parseNumericPrefix(String token) {
+        if (token == null) return 0;
+        StringBuilder digits = new StringBuilder();
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            if (Character.isDigit(c)) {
+                digits.append(c);
+            } else {
+                break;
+            }
+        }
+        if (digits.length() == 0) return 0;
+        try {
+            return Integer.parseInt(digits.toString());
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
     private static boolean isUpdateAvailable() {
-        return BuildConfig.VERSION_CODE < getVersionCode();
+        return compareVersions(getVersionName(), BuildConfig.VERSION_NAME) > 0;
     }
 
     public static boolean isUpdateTime(Context context) {
-        return UpdateCheck.isSignatureMatched(context) && Prefs.getBoolean("auto_update", true, context)
+        return Prefs.getBoolean("auto_update", true, context)
                 && System.currentTimeMillis() > Prefs.getLong("ucTimeStamp", 0, context) + 60 * 60 * 1000;
     }
 
@@ -109,11 +154,6 @@ public class UpdateCheck {
         return outputStream.toByteArray();
     }
 
-    private static int getVersionCode() {
-        if (mJSONObject == null) return 0;
-        return mVersionCode;
-    }
-
     private static MaterialAlertDialogBuilder updateAvailableDialog(Context context) {
         return new Dialog(context)
                 .setTitle(context.getString(R.string.update_available, UpdateCheck.getVersionName()))
@@ -121,17 +161,20 @@ public class UpdateCheck {
                 .setCancelable(false)
                 .setNegativeButton(R.string.cancel, (dialog, id) -> {
                 })
-                .setPositiveButton(R.string.get_it, (dialog, id) -> updaterTask(context));
+                .setPositiveButton(R.string.get_it, (dialog, id) -> {
+                    String url = getUrl();
+                    if (url != null && url.endsWith(".apk") && RootUtils.rootAccess()) {
+                        updaterTask(context);
+                    } else if (context instanceof Activity) {
+                        Utils.launchUrl(url != null && !url.isEmpty() ? url : RELEASES_PAGE_URL,
+                                (Activity) context);
+                    }
+                });
     }
 
     private static String getChangeLogs() {
-        if (mJSONObject == null) return "";
+        if (mJSONObject == null || mChangeLog == null) return "";
         return mChangeLog;
-    }
-
-    private static String getChecksum() {
-        if (mJSONObject == null) return "";
-        return mSHA1;
     }
 
     private static String getLatestAPK(Context context) {
@@ -152,17 +195,40 @@ public class UpdateCheck {
     }
 
     private static String getVersionName() {
-        if (mJSONObject == null) return "";
-        return mVersionName;
+        if (mJSONObject == null || mVersionName == null) return "";
+        return mVersionName.replaceFirst("^[vV]", "");
     }
 
     private static String getUrl() {
-        if (mJSONObject == null) return "";
+        if (mJSONObject == null || mReleaseURL == null) return RELEASES_PAGE_URL;
         return mReleaseURL;
     }
 
     public static void isManualUpdate(boolean b) {
         mManualUpdate = b;
+    }
+
+    private static String selectApkDownloadUrl(JSONObject releaseJson) {
+        String htmlUrl = releaseJson.optString("html_url", RELEASES_PAGE_URL);
+        JSONArray assets = releaseJson.optJSONArray("assets");
+        if (assets == null) {
+            return htmlUrl;
+        }
+        String preferredName = BuildConfig.DEBUG ? "app-fdroid-debug.apk" : "app-fdroid-release.apk";
+        String firstApkUrl = null;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset == null) continue;
+            String name = asset.optString("name", "");
+            String downloadUrl = asset.optString("browser_download_url", "");
+            if (preferredName.equals(name) && !downloadUrl.isEmpty()) {
+                return downloadUrl;
+            }
+            if (firstApkUrl == null && name.endsWith(".apk") && !downloadUrl.isEmpty()) {
+                firstApkUrl = downloadUrl;
+            }
+        }
+        return firstApkUrl != null ? firstApkUrl : htmlUrl;
     }
 
     private static void parseJSON(int updateCheckInterval, Activity activity) {
@@ -179,23 +245,40 @@ public class UpdateCheck {
             @Override
             public void doInBackground() {
                 if (System.currentTimeMillis() > ucTimeStamp + interval) {
-                    try (InputStream is = new URL("https://raw.githubusercontent.com/SmartPack/SmartPack-Kernel-Manager/master/app/src/main/assets/release.json").openStream()) {
-                        BufferedReader rd = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-                        String jsonText = readAll(rd);
-                        mJSONObject = new JSONObject(jsonText);
-                        mChangeLog = mJSONObject.getString("releaseNotes");
-                        mReleaseURL = mJSONObject.getString("releaseUrl");
-                        mSHA1 = mJSONObject.getString("sha1");
-                        mVersionCode = mJSONObject.getInt("latestVersionCode");
-                        mVersionName = mJSONObject.getString("latestVersion");
+                    HttpURLConnection connection = null;
+                    try {
+                        connection = (HttpURLConnection) new URL(LATEST_RELEASE_API_URL).openConnection();
+                        connection.setRequestMethod("GET");
+                        connection.setConnectTimeout(10000);
+                        connection.setReadTimeout(10000);
+                        connection.setRequestProperty("Accept", "application/vnd.github+json");
+                        connection.setRequestProperty("User-Agent", "SmartPack-Kernel-Manager");
+                        if (connection.getResponseCode() == HttpURLConnection.HTTP_OK) {
+                            try (InputStream is = connection.getInputStream();
+                                 BufferedReader rd = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                                JSONObject json = new JSONObject(readAll(rd));
+                                mJSONObject = json;
+                                mVersionName = json.optString("tag_name", "");
+                                mChangeLog = json.optString("body", "");
+                                mReleaseURL = selectApkDownloadUrl(json);
+                            }
+                        }
                     } catch (JSONException | IOException ignored) {
+                    } finally {
+                        if (connection != null) {
+                            connection.disconnect();
+                        }
                     }
                 }
             }
 
             @Override
             public void onPostExecute() {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
                 if (isManualUpdate()) {
+                    mManualUpdate = false;
                     if (mJSONObject == null) {
                         Utils.snackbar(activity.findViewById(android.R.id.content), activity.getString(R.string.no_internet));
                         return;
@@ -237,13 +320,17 @@ public class UpdateCheck {
             @Override
             public void doInBackground() {
                 getLatestApp(context);
-                if (Utils.existFile(getLatestAPK(context)) && Utils.getChecksum(getLatestAPK(context)).contains(getChecksum())) {
-                    mProgressDialog.setMessage(context.getString(R.string.installing, getVersionName()));
-                    RootUtils.runCommand("sleep 2");
-                    mSid = RootUtils.runAndGetOutput("pm install-create").replace(
-                            "Success: created install session [","").replace("]", "");
-                    File mAPK = new File(getLatestAPK(context));
-                    RootUtils.runCommand("pm install-write -S " + mAPK.length() + " " + mSid + " " + mAPK.getName() + " " + mAPK);
+                File apk = new File(getLatestAPK(context));
+                if (apk.exists() && apk.length() > 0) {
+                    RootUtils.runCommand("sleep 1");
+                    String out = RootUtils.runAndGetOutput("pm install-create")
+                            .replace("Success: created install session [", "")
+                            .replace("]", "")
+                            .trim();
+                    if (!out.isEmpty()) {
+                        mSid = out;
+                        RootUtils.runCommand("pm install-write -S " + apk.length() + " " + mSid + " " + apk.getName() + " " + apk);
+                    }
                 }
             }
             @Override
@@ -253,11 +340,19 @@ public class UpdateCheck {
                 } catch (IllegalArgumentException ignored) {
                 }
                 if (mSid != null) {
-                    RootUtils.runCommand("pm install-commit " + mSid);
+                    String commitOut = RootUtils.runAndGetOutput("pm install-commit " + mSid);
+                    if (commitOut != null && !commitOut.contains("Success") && context instanceof Activity) {
+                        Utils.launchUrl(RELEASES_PAGE_URL, (Activity) context);
+                    }
                 } else {
                     new Dialog(context)
                             .setMessage(context.getString(R.string.download_failed))
                             .setNegativeButton(context.getString(R.string.cancel), (dialog, id) -> {
+                            })
+                            .setPositiveButton(context.getString(R.string.ok), (dialog, id) -> {
+                                if (context instanceof Activity) {
+                                    Utils.launchUrl(RELEASES_PAGE_URL, (Activity) context);
+                                }
                             })
                             .show();
                 }
