@@ -531,6 +531,12 @@ public class BatteryFragment extends RecyclerViewFragment {
         if (mBattery.hasCycleCount()) {
             health.append(" • ").append(mBattery.getCycleCount()).append(" cycles");
         }
+        if (mBattery.hasTechnology()) {
+            String tech = mBattery.getTechnology();
+            if (!tech.isEmpty()) {
+                health.append(" • ").append(tech);
+            }
+        }
         mLiveHealthLine = health.toString();
         String eta = BatteryMonitor.formatEta(mLiveLevel, mLiveCurrentMa, mLiveCharging, designMah);
         mLiveDrainLine = BatteryMonitor.getDrainSummary(activity)

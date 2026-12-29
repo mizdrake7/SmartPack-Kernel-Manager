@@ -91,6 +91,7 @@ public class Battery {
     private static final String CYCLE_COUNT = POWER_SUPPLY + "/battery/cycle_count";
     private static final String CHARGE_FULL = POWER_SUPPLY + "/battery/charge_full";
     private static final String CHARGE_FULL_DESIGN = POWER_SUPPLY + "/battery/charge_full_design";
+    private static final String BATTERY_TECHNOLOGY = POWER_SUPPLY + "/battery/technology";
     private static final String FATCHG_TYPE = POWER_SUPPLY + "/battery/charge_type";
 
     private static final String CHARGE_TYPE = POWER_SUPPLY + "/usb/type";
@@ -347,6 +348,14 @@ public class Battery {
         int raw = Utils.strToInt(Utils.readFile(CHARGE_FULL_DESIGN));
         if (raw > 100000) return raw / 1000;
         return raw > 0 ? raw : mCapacity;
+    }
+
+    public boolean hasTechnology() {
+        return Utils.existFile(BATTERY_TECHNOLOGY);
+    }
+
+    public String getTechnology() {
+        return Utils.readFile(BATTERY_TECHNOLOGY).trim();
     }
 
     public int getEstimatedHealthPercent() {

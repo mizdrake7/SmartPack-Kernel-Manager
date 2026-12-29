@@ -38,6 +38,12 @@ public class Misc {
     private static final String CPU_WQ_POWER_SAVING = "/sys/module/workqueue/parameters/power_efficient";
     private static final String CPU_AVAILABLE_CFS_SCHEDULERS = "/sys/devices/system/cpu/sched_balance_policy/available_sched_balance_policy";
     private static final String CPU_CURRENT_CFS_SCHEDULER = "/sys/devices/system/cpu/sched_balance_policy/current_sched_balance_policy";
+    private static final String SCHED_BORE = "/proc/sys/kernel/sched_bore";
+    private static final String SCHED_AUTOGROUP = "/proc/sys/kernel/sched_autogroup_enabled";
+    private static final String MTK_FPSGO_ENABLE = "/sys/kernel/fpsgo/common/fpsgo_enable";
+    private static final String MTK_POWER_MODE = "/proc/cpufreq/cpufreq_power_mode";
+    private static final String MTK_CCI_MODE = "/proc/cpufreq/cpufreq_cci_mode";
+    private static final String MTK_EARA_ENABLE = "/sys/kernel/eara_thermal/enable";
 
     private static final String CPU_QUIET = "/sys/devices/system/cpu/cpuquiet";
     private static final String CPU_QUIET_ENABLE = CPU_QUIET + "/cpuquiet_driver/enabled";
@@ -157,6 +163,80 @@ public class Misc {
 
     public static boolean hasMcPowerSaving() {
         return Utils.existFile(CPU_MC_POWER_SAVING);
+    }
+
+    public static boolean hasBoreScheduler() {
+        return Utils.existFile(SCHED_BORE);
+    }
+
+    public static boolean isBoreSchedulerEnabled() {
+        return Utils.strToInt(Utils.readFile(SCHED_BORE)) == 1;
+    }
+
+    public static void enableBoreScheduler(boolean enabled, Context context) {
+        run(Control.write(enabled ? "1" : "0", SCHED_BORE), SCHED_BORE, context);
+    }
+
+    public static boolean hasSchedAutogroup() {
+        return Utils.existFile(SCHED_AUTOGROUP);
+    }
+
+    public static boolean isSchedAutogroupEnabled() {
+        return Utils.strToInt(Utils.readFile(SCHED_AUTOGROUP)) == 1;
+    }
+
+    public static void enableSchedAutogroup(boolean enabled, Context context) {
+        run(Control.write(enabled ? "1" : "0", SCHED_AUTOGROUP), SCHED_AUTOGROUP, context);
+    }
+
+    public static boolean hasMtkFpsgo() {
+        return Utils.existFile(MTK_FPSGO_ENABLE);
+    }
+
+    public static boolean isMtkFpsgoEnabled() {
+        return Utils.strToInt(Utils.readFile(MTK_FPSGO_ENABLE)) == 1;
+    }
+
+    public static void enableMtkFpsgo(boolean enabled, Context context) {
+        run(Control.write(enabled ? "1" : "0", MTK_FPSGO_ENABLE), MTK_FPSGO_ENABLE, context);
+    }
+
+    public static boolean hasMtkPowerMode() {
+        return Utils.existFile(MTK_POWER_MODE);
+    }
+
+    public static int getMtkPowerMode() {
+        int mode = Utils.strToInt(Utils.readFile(MTK_POWER_MODE));
+        return Math.max(0, Math.min(3, mode));
+    }
+
+    public static void setMtkPowerMode(int mode, Context context) {
+        int clamped = Math.max(0, Math.min(3, mode));
+        run(Control.write(String.valueOf(clamped), MTK_POWER_MODE), MTK_POWER_MODE, context);
+    }
+
+    public static boolean hasMtkCciMode() {
+        return Utils.existFile(MTK_CCI_MODE);
+    }
+
+    public static boolean isMtkCciPerformance() {
+        return Utils.strToInt(Utils.readFile(MTK_CCI_MODE)) == 1;
+    }
+
+    public static void enableMtkCciPerformance(boolean enabled, Context context) {
+        run(Control.write(enabled ? "1" : "0", MTK_CCI_MODE), MTK_CCI_MODE, context);
+    }
+
+    public static boolean hasMtkEaraThermal() {
+        return Utils.existFile(MTK_EARA_ENABLE);
+    }
+
+    public static boolean isMtkEaraThermalEnabled() {
+        return Utils.strToInt(Utils.readFile(MTK_EARA_ENABLE)) == 1;
+    }
+
+    public static void enableMtkEaraThermal(boolean enabled, Context context) {
+        run(Control.write(enabled ? "1" : "0", MTK_EARA_ENABLE), MTK_EARA_ENABLE, context);
     }
 
     private static void run(String command, String id, Context context) {

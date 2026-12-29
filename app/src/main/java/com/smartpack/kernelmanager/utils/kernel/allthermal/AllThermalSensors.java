@@ -32,6 +32,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Created by willi on 12.05.16.
@@ -48,6 +49,15 @@ public class AllThermalSensors {
     }
 
     private static final String THERMAL_ZONE = "/sys/class/thermal/thermal_zone%d";
+    private static final Pattern NON_TEMP_ZONE = Pattern.compile(
+            "(?:^|[_-])(bcl|ibat|vbat|ocp|socd|lvl)(?:$|[_-])|^soc$",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    public static boolean isTemperatureZone(String type) {
+        return type != null && !type.trim().isEmpty()
+                && !NON_TEMP_ZONE.matcher(type.trim()).find();
+    }
 
     private final HashMap<String, String> mAllThermalSensors = new HashMap<>();
 
@@ -67,7 +77,7 @@ public class AllThermalSensors {
         Map<String, String> names = Utils.readFilesBatch(namePaths, true);
         for (int i = 0; i < namePaths.size(); i++) {
             String name = names.get(namePaths.get(i));
-            if (name != null && !name.isEmpty()) {
+            if (isTemperatureZone(name)) {
                 mAllThermalSensors.put(name, tempPaths.get(i));
             }
         }

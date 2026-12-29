@@ -1303,4 +1303,20 @@
     <string name="percent_format" translatable="false">%d%%</string>
     <string name="dynamic_colors">Dynamic Colors</string>
     <string name="dynamic_colors_summary">Adapt colors from system wallpaper on Android 12 and newer</string>
+    <string name="sched_bore">BORE Scheduler</string>
+    <string name="sched_bore_summary">Burst-Oriented Response Enhancer for improved UI interactivity</string>
+    <string name="sched_autogroup">Scheduler Autogroup</string>
+    <string name="sched_autogroup_summary">Group task scheduling by TTY/session to improve desktop-style responsiveness</string>
+    <string name="mtk_fpsgo">MTK FPSGO</string>
+    <string name="mtk_fpsgo_summary">MediaTek frame-aware CPU/GPU frequency &amp; scheduling optimization</string>
+    <string name="mtk_cpu_power_mode">MTK CPU Power Mode</string>
+    <string name="mtk_cpu_power_mode_summary">Select MediaTek CPU DVFS power profile</string>
+    <string name="mtk_power_mode_normal">Normal</string>
+    <string name="mtk_power_mode_low_power">Low Power</string>
+    <string name="mtk_power_mode_make">Balanced</string>
+    <string name="mtk_power_mode_performance">Performance</string>
+    <string name="mtk_cci_mode">MTK CCI Performance Mode</string>
+    <string name="mtk_cci_mode_summary">Boost Cache Coherent Interconnect frequency alongside CPU load</string>
+    <string name="mtk_eara_thermal">MTK EARA Thermal</string>
+    <string name="mtk_eara_thermal_summary">MediaTek adaptive thermal throttling coordinator</string>
 </resources>

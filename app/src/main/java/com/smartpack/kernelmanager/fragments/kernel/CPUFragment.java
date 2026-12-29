@@ -118,6 +118,10 @@ public class CPUFragment extends RecyclerViewFragment {
         if (Misc.hasCFSScheduler()) {
             cfsSchedulerInit(items);
         }
+        if (Misc.hasBoreScheduler() || Misc.hasSchedAutogroup() || Misc.hasMtkFpsgo()
+                || Misc.hasMtkPowerMode() || Misc.hasMtkCciMode() || Misc.hasMtkEaraThermal()) {
+            schedulerExtrasInit(items);
+        }
         if (Misc.hasCpuQuiet()) {
             cpuQuietInit(items);
         }
@@ -452,6 +456,87 @@ public class CPUFragment extends RecyclerViewFragment {
         });
 
         items.add(cfsScheduler);
+    }
+
+    private void schedulerExtrasInit(List<RecyclerViewItem> items) {
+        if (Misc.hasBoreScheduler()) {
+            SwitchView bore = new SwitchView();
+            bore.setTitle(getString(R.string.sched_bore));
+            bore.setSummary(getString(R.string.sched_bore_summary));
+            bore.setChecked(Misc.isBoreSchedulerEnabled());
+            bore.addOnSwitchListener((switchView, isChecked) -> {
+                Misc.enableBoreScheduler(isChecked, getActivity());
+                getHandler().postDelayed(() -> bore.setChecked(Misc.isBoreSchedulerEnabled()), 300);
+            });
+            items.add(bore);
+        }
+
+        if (Misc.hasSchedAutogroup()) {
+            SwitchView autogroup = new SwitchView();
+            autogroup.setTitle(getString(R.string.sched_autogroup));
+            autogroup.setSummary(getString(R.string.sched_autogroup_summary));
+            autogroup.setChecked(Misc.isSchedAutogroupEnabled());
+            autogroup.addOnSwitchListener((switchView, isChecked) -> {
+                Misc.enableSchedAutogroup(isChecked, getActivity());
+                getHandler().postDelayed(() -> autogroup.setChecked(Misc.isSchedAutogroupEnabled()), 300);
+            });
+            items.add(autogroup);
+        }
+
+        if (Misc.hasMtkFpsgo()) {
+            SwitchView fpsgo = new SwitchView();
+            fpsgo.setTitle(getString(R.string.mtk_fpsgo));
+            fpsgo.setSummary(getString(R.string.mtk_fpsgo_summary));
+            fpsgo.setChecked(Misc.isMtkFpsgoEnabled());
+            fpsgo.addOnSwitchListener((switchView, isChecked) -> {
+                Misc.enableMtkFpsgo(isChecked, getActivity());
+                getHandler().postDelayed(() -> fpsgo.setChecked(Misc.isMtkFpsgoEnabled()), 300);
+            });
+            items.add(fpsgo);
+        }
+
+        if (Misc.hasMtkPowerMode()) {
+            SelectView powerMode = new SelectView();
+            powerMode.setTitle(getString(R.string.mtk_cpu_power_mode));
+            powerMode.setSummary(getString(R.string.mtk_cpu_power_mode_summary));
+            List<String> modes = Arrays.asList(
+                    getString(R.string.mtk_power_mode_normal),
+                    getString(R.string.mtk_power_mode_low_power),
+                    getString(R.string.mtk_power_mode_make),
+                    getString(R.string.mtk_power_mode_performance)
+            );
+            powerMode.setItems(modes);
+            powerMode.setItem(Misc.getMtkPowerMode());
+            powerMode.setOnItemSelected((selectView, position, item) -> {
+                Misc.setMtkPowerMode(position, getActivity());
+                getHandler().postDelayed(() -> powerMode.setItem(Misc.getMtkPowerMode()), 300);
+            });
+            items.add(powerMode);
+        }
+
+        if (Misc.hasMtkCciMode()) {
+            SwitchView cci = new SwitchView();
+            cci.setTitle(getString(R.string.mtk_cci_mode));
+            cci.setSummary(getString(R.string.mtk_cci_mode_summary));
+            cci.setChecked(Misc.isMtkCciPerformance());
+            cci.addOnSwitchListener((switchView, isChecked) -> {
+                Misc.enableMtkCciPerformance(isChecked, getActivity());
+                getHandler().postDelayed(() -> cci.setChecked(Misc.isMtkCciPerformance()), 300);
+            });
+            items.add(cci);
+        }
+
+        if (Misc.hasMtkEaraThermal()) {
+            SwitchView eara = new SwitchView();
+            eara.setTitle(getString(R.string.mtk_eara_thermal));
+            eara.setSummary(getString(R.string.mtk_eara_thermal_summary));
+            eara.setChecked(Misc.isMtkEaraThermalEnabled());
+            eara.addOnSwitchListener((switchView, isChecked) -> {
+                Misc.enableMtkEaraThermal(isChecked, getActivity());
+                getHandler().postDelayed(() -> eara.setChecked(Misc.isMtkEaraThermalEnabled()), 300);
+            });
+            items.add(eara);
+        }
     }
 
     private void cpuQuietInit(List<RecyclerViewItem> items) {

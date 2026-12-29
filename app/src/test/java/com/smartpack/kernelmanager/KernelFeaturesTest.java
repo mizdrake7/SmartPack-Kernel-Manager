@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import com.smartpack.kernelmanager.services.overlay.PerformanceOverlayService;
 import com.smartpack.kernelmanager.services.profile.PerAppMonitorService;
 import com.smartpack.kernelmanager.utils.Utils;
+import com.smartpack.kernelmanager.utils.kernel.allthermal.AllThermalSensors;
 import com.smartpack.kernelmanager.utils.kernel.battery.Battery;
 import com.smartpack.kernelmanager.utils.kernel.battery.BatteryMonitor;
 import com.smartpack.kernelmanager.utils.kernel.cpu.CPUFreq;
@@ -155,5 +156,17 @@ public class KernelFeaturesTest {
         assertTrue(UpdateCheck.compareVersions("18.0.1", "v18.0") > 0);
         assertEquals(0, UpdateCheck.compareVersions("v18.0", "18.0"));
         assertTrue(UpdateCheck.compareVersions("v17.9", "v18.0") < 0);
+    }
+
+    @Test
+    public void filtersNonTemperatureThermalZones() {
+        assertTrue(AllThermalSensors.isTemperatureZone("cpu_big0"));
+        assertTrue(AllThermalSensors.isTemperatureZone("mtktscpu"));
+        assertTrue(AllThermalSensors.isTemperatureZone("battery"));
+        assertFalse(AllThermalSensors.isTemperatureZone("bcl_ibat_0"));
+        assertFalse(AllThermalSensors.isTemperatureZone("vbat"));
+        assertFalse(AllThermalSensors.isTemperatureZone("soc"));
+        assertFalse(AllThermalSensors.isTemperatureZone(""));
+        assertFalse(AllThermalSensors.isTemperatureZone(null));
     }
 }
