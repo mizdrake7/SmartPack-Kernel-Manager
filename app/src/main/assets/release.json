@@ -1,7 +1,7 @@
 {
-  "releaseNotes": "Change-logs\n - App now used Material3 DayNight theme (more modern UI).\n - Fixed shortcuts not working.\n - Hopefully fixed tasker and apply on boot notifications on newer android versions.\n - Updated Russian translations.\n - Miscellaneous changes.",
-  "releaseUrl": "https://github.com/SmartPack/SmartPack-Kernel-Manager/releases/download/v17.7/app-fdroid-release.apk",
-  "sha1": "c62c3730a94165c2a2550ae43d12ea54d6d99e6c",
-  "latestVersion": "17.7",
-  "latestVersionCode": 177
+  "releaseNotes": "Change-logs\n - Adopted lightweight Material 3 Expressive UI across themes, cards, tonal tiles, top app bar, and switches with Android 5.0-18 compatibility and opt-in Dynamic Colors.\n - Redesigned Overall Statistics card with tabular numerals, Battery/Temperature icons, active GPU Governor, and real-time storage I/O load & scheduler.\n - Compressed launcher icons and drawable assets and hardened lifecycle/R8 stability.\n - Updated Contributors from recent 3-year git log.",
+  "releaseUrl": "https://github.com/mizdrake7/SmartPack-Kernel-Manager/releases/download/v18.0/app-fdroid-release.apk",
+  "sha1": "",
+  "latestVersion": "v18.0",
+  "latestVersionCode": 180
 }
