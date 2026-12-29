@@ -127,7 +127,8 @@ public class PerAppProfileFragment extends RecyclerViewFragment {
         Intent launcherIntent = new Intent(Intent.ACTION_MAIN, null);
         launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(launcherIntent, 0);
-        Collections.sort(apps, Comparator.comparing(r -> r.loadLabel(pm).toString().toLowerCase()));
+        Collections.sort(apps, (a, b) ->
+                a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
 
         Map<String, String> mappings = PerAppProfiles.getMappings(activity);
         String selfPkg = activity.getPackageName();

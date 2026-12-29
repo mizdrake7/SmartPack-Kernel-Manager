@@ -26,7 +26,7 @@ import androidx.appcompat.widget.AppCompatImageButton;
 import androidx.appcompat.widget.AppCompatImageView;
 import androidx.appcompat.widget.PopupMenu;
 
-import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textview.MaterialTextView;
 import com.smartpack.kernelmanager.R;
 
@@ -49,7 +49,7 @@ public class SwitchView extends RecyclerViewItem {
     private AppCompatImageView mImageView;
     private AppCompatImageButton mMenuIconView;
     private MaterialTextView mTitle, mSummary;
-    private SwitchMaterial mSwitcher;
+    private MaterialSwitch mSwitcher;
 
     private Drawable mImage, mMenuIcon;
     private CharSequence mTitleText, mSummaryText;

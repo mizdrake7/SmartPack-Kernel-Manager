@@ -28,7 +28,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CompoundButton;
 
-import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textview.MaterialTextView;
 import com.smartpack.kernelmanager.R;
 
@@ -64,7 +64,7 @@ public class SwitcherFragment extends BaseFragment {
         if (mSummary != null) {
             ((MaterialTextView) view.findViewById(R.id.summary)).setText(mSummary);
         }
-        SwitchMaterial mSwitch = view.findViewById(R.id.switcher);
+        MaterialSwitch mSwitch = view.findViewById(R.id.switcher);
         mSwitch.setChecked(mChecked);
         mSwitch.setOnCheckedChangeListener(mOnCheckedChangeListener);
         return view;

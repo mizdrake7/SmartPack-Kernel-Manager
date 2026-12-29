@@ -29,6 +29,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.AppCompatImageButton;
 import androidx.core.widget.NestedScrollView;
 
+import com.google.android.material.color.DynamicColors;
 import com.google.android.material.textview.MaterialTextView;
 import com.smartpack.kernelmanager.R;
 import com.smartpack.kernelmanager.utils.Utils;
@@ -52,6 +53,9 @@ public class ApplyScriptActivity extends AppCompatActivity {
     @SuppressLint("SetTextI18n")
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        if (Utils.isDynamicColorEnabled(this)) {
+            DynamicColors.applyToActivityIfAvailable(this);
+        }
         if (Utils.isAmoledTheme(this)) {
             getTheme().applyStyle(R.style.ThemeOverlay_Amoled, true);
         }

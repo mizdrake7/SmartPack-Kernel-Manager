@@ -49,6 +49,8 @@ import androidx.core.content.FileProvider;
 import androidx.core.hardware.fingerprint.FingerprintManagerCompat;
 import androidx.core.view.ViewCompat;
 
+import com.google.android.material.color.DynamicColors;
+
 import com.smartpack.kernelmanager.BuildConfig;
 import com.smartpack.kernelmanager.R;
 import com.smartpack.kernelmanager.activities.StartActivity;
@@ -119,6 +121,11 @@ public class Utils {
     public static boolean isAmoledTheme(Context context) {
         return Prefs.getBoolean("darktheme", true, context)
                 && Prefs.getBoolean("amoledtheme", false, context);
+    }
+
+    public static boolean isDynamicColorEnabled(Context context) {
+        return DynamicColors.isDynamicColorAvailable()
+                && Prefs.getBoolean("dynamic_colors", false, context);
     }
 
     public static void initializeAppTheme(Context context) {

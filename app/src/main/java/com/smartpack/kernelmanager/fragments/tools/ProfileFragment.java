@@ -38,7 +38,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 
 import com.google.android.material.snackbar.Snackbar;
-import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textview.MaterialTextView;
 import com.smartpack.kernelmanager.R;
 import com.smartpack.kernelmanager.activities.ForegroundActivity;
@@ -542,7 +542,7 @@ public class ProfileFragment extends RecyclerViewFragment {
             View rootView = inflater.inflate(R.layout.fragment_apply_on_boot, container, false);
 
             ((MaterialTextView) rootView.findViewById(R.id.title)).setText(getString(R.string.profile_tasker_toast));
-            SwitchMaterial switchCompat = rootView.findViewById(R.id.switcher);
+            MaterialSwitch switchCompat = rootView.findViewById(R.id.switcher);
             switchCompat.setChecked(Prefs.getBoolean("showtaskertoast", true, getActivity()));
             switchCompat.setOnCheckedChangeListener((compoundButton, b) -> Prefs.saveBoolean("showtaskertoast", b, getActivity()));
 

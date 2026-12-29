@@ -25,10 +25,14 @@ import android.content.res.TypedArray;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+
+import com.google.android.material.color.MaterialColors;
 
 import androidx.appcompat.widget.AppCompatEditText;
 import androidx.appcompat.widget.AppCompatImageView;
@@ -42,6 +46,7 @@ import com.smartpack.kernelmanager.views.dialog.Dialog;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.util.Objects;
 
@@ -87,21 +92,56 @@ public class ViewUtils {
     }
 
     public static int getColorPrimaryColor(Context context) {
-        TypedValue value = new TypedValue();
-        context.getTheme().resolveAttribute(R.attr.colorPrimary, value, true);
-        return value.data;
+        return MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, Color.DKGRAY);
     }
 
     public static int getColorPrimaryDarkColor(Context context) {
-        TypedValue value = new TypedValue();
-        context.getTheme().resolveAttribute(R.attr.colorPrimaryDark, value, true);
-        return value.data;
+        return MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimaryDark, Color.BLACK);
+    }
+
+    public static int getColorSurfaceContainer(Context context) {
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorSurfaceContainer, getColorPrimaryColor(context));
+    }
+
+    public static int getColorOnSurface(Context context) {
+        return MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnSurface, Color.WHITE);
     }
 
     public static int getThemeAccentColor(Context context) {
+        if (Utils.isDynamicColorEnabled(context)) {
+            return MaterialColors.getColor(context,
+                    androidx.appcompat.R.attr.colorPrimary, 0xFF4285F4);
+        }
         TypedValue value = new TypedValue();
-        context.getTheme().resolveAttribute(R.attr.colorAccent, value, true);
-        return value.data;
+        if (context.getTheme().resolveAttribute(R.attr.colorAccent, value, true)) {
+            return value.data;
+        }
+        return MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, 0xFF4285F4);
+    }
+
+    /**
+     * Applies a lightweight Material 3 Expressive rounded tonal container background safe on API 21+.
+     */
+    public static void applyTonalSurface(View view, float cornerDp, boolean withStroke) {
+        if (view == null) return;
+        Context context = view.getContext();
+        int fillColor = MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0x1A808080);
+        int strokeColor = MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOutlineVariant, 0x26808080);
+        float radiusPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, cornerDp,
+                view.getResources().getDisplayMetrics());
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fillColor);
+        drawable.setCornerRadius(radiusPx);
+        if (withStroke) {
+            int strokePx = Math.max(1, Math.round(TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP, 1f, view.getResources().getDisplayMetrics())));
+            drawable.setStroke(strokePx, strokeColor);
+        }
+        view.setBackground(drawable);
     }
 
     public static Drawable getColoredIcon(int icon, Context context) {
@@ -235,30 +275,28 @@ public class ViewUtils {
     }
 
     public static sExecutor loadImagefromUrl(String url, AppCompatImageView imageView) {
+        final WeakReference<AppCompatImageView> viewRef = new WeakReference<>(imageView);
         return new sExecutor() {
             private Drawable drawable = null;
             @Override
             public void onPreExecute() {
-
             }
 
             @Override
             public void doInBackground() {
-                try {
-                    InputStream iStream = (InputStream) new URL(url).getContent();
+                if (url == null || url.isEmpty()) return;
+                try (InputStream iStream = (InputStream) new URL(url).getContent()) {
                     drawable = Drawable.createFromStream(iStream, null);
-                } catch (IOException e) {
-                    throw new RuntimeException(e);
+                } catch (Exception ignored) {
                 }
-
             }
 
             @Override
             public void onPostExecute() {
-                if (drawable != null) {
-                    imageView.setImageDrawable(drawable);
+                AppCompatImageView view = viewRef.get();
+                if (drawable != null && view != null && view.isAttachedToWindow()) {
+                    view.setImageDrawable(drawable);
                 }
-
             }
         };
     }

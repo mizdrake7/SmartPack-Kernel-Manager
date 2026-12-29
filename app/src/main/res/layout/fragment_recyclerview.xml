@@ -27,8 +27,8 @@
         <View
             android:id="@+id/viewpager_shadow"
             android:layout_width="match_parent"
-            android:layout_height="4dp"
-            android:background="@drawable/dropshadow"
+            android:layout_height="1dp"
+            android:background="?attr/colorOutlineVariant"
             android:visibility="invisible" />
     </LinearLayout>
 

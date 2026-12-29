@@ -39,6 +39,12 @@
             android:summary="@string/amoled_theme_summary"
             android:title="@string/amoled_theme" />
         <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:icon="@drawable/ic_palette"
+            android:key="dynamic_colors"
+            android:summary="@string/dynamic_colors_summary"
+            android:title="@string/dynamic_colors" />
+        <SwitchPreferenceCompat
             android:icon="@drawable/ic_palette"
             android:key="materialicon"
             android:title="@string/material_icon" />

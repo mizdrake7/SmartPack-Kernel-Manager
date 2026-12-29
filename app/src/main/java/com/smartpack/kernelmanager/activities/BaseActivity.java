@@ -36,6 +36,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.color.DynamicColors;
+import com.google.android.material.color.MaterialColors;
 import com.smartpack.kernelmanager.R;
 import com.smartpack.kernelmanager.utils.Prefs;
 import com.smartpack.kernelmanager.utils.Utils;
@@ -70,19 +72,27 @@ public abstract class BaseActivity extends AppCompatActivity {
         Utils.initializeAppTheme(this);
         String accent = Prefs.getString("accent_color", "blue_accent", this);
         Integer themeRes = sAccentColors.get(accent);
-        setTheme(themeRes != null ? themeRes : R.style.Theme_Teal);
+        setTheme(themeRes != null ? themeRes : R.style.Theme_Blue);
+        if (Utils.isDynamicColorEnabled(this)) {
+            DynamicColors.applyToActivityIfAvailable(this);
+        }
         if (Utils.isAmoledTheme(this)) {
             getTheme().applyStyle(R.style.ThemeOverlay_Amoled, true);
         }
         super.onCreate(savedInstanceState);
 
         Window window = getWindow();
+        boolean isDark = Prefs.getBoolean("darktheme", true, this);
         if (Build.VERSION.SDK_INT >= 35) {
             WindowCompat.setDecorFitsSystemWindows(window, false);
         } else if (setStatusBarColor()) {
             window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            window.setStatusBarColor(Utils.isAmoledTheme(this) ? Color.BLACK : statusBarColor());
+            int tonalStatusColor = Utils.isAmoledTheme(this)
+                    ? Color.BLACK
+                    : MaterialColors.getColor(window.getDecorView(),
+                    com.google.android.material.R.attr.colorSurfaceContainer, statusBarColor());
+            window.setStatusBarColor(tonalStatusColor);
             if (Utils.isAmoledTheme(this)) {
                 window.setNavigationBarColor(Color.BLACK);
             }
@@ -93,8 +103,7 @@ public abstract class BaseActivity extends AppCompatActivity {
         WindowInsetsControllerCompat insetsController =
                 WindowCompat.getInsetsController(window, window.getDecorView());
         if (insetsController != null) {
-            boolean isDark = Prefs.getBoolean("darktheme", true, this);
-            insetsController.setAppearanceLightStatusBars(false);
+            insetsController.setAppearanceLightStatusBars(!isDark && !Utils.isAmoledTheme(this));
             insetsController.setAppearanceLightNavigationBars(!isDark);
         }
     }
