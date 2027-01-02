@@ -100,6 +100,73 @@ public class RootUtils {
         Shell.cmd(command).to(output, output).exec();
     }
 
+    /**
+     * Runs a shell command in a dedicated mount-master root shell (falling back to the default
+     * root shell on legacy su implementations), streaming merged stdout/stderr lines and
+     * returning the shell exit code.
+     */
+    public static int runMountMasterLive(String command, List<String> output) {
+        Shell mountMaster = null;
+        try {
+            mountMaster = Shell.Builder.create()
+                    .setFlags(Shell.FLAG_MOUNT_MASTER)
+                    .build();
+            Shell.Job job = mountMaster.newJob().add(command);
+            if (output != null) {
+                job.to(output, output);
+            }
+            return job.exec().getCode();
+        } catch (Throwable ignored) {
+            Shell.Job job = Shell.cmd(command);
+            if (output != null) {
+                job.to(output, output);
+            }
+            return job.exec().getCode();
+        } finally {
+            if (mountMaster != null) {
+                try {
+                    mountMaster.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    @NonNull
+    public static String runMountMasterOutput(String command) {
+        List<String> lines = new ArrayList<>();
+        runMountMasterLive(command, lines);
+        StringBuilder sb = new StringBuilder();
+        for (String line : lines) {
+            sb.append(line).append("\n");
+        }
+        return Utils.removeSuffix(sb.toString(), "\n").trim();
+    }
+
+    @NonNull
+    public static String buildRebootCommand(String destination) {
+        String dest = destination != null ? destination.trim() : "";
+        if ("shutdown".equalsIgnoreCase(dest)) {
+            return "sync; /system/bin/svc power shutdown || /system/bin/reboot -p";
+        }
+        StringBuilder cmd = new StringBuilder("sync; ");
+        if ("recovery".equalsIgnoreCase(dest)) {
+            cmd.append("/system/bin/input keyevent 26 2>/dev/null; ");
+        }
+        if (dest.isEmpty()) {
+            cmd.append("/system/bin/svc power reboot || /system/bin/reboot");
+        } else {
+            String safeDest = dest.replaceAll("[^a-zA-Z0-9_-]", "");
+            cmd.append("/system/bin/svc power reboot ").append(safeDest)
+                    .append(" || /system/bin/reboot ").append(safeDest);
+        }
+        return cmd.toString();
+    }
+
+    public static void rebootDevice(String destination) {
+        Shell.cmd(buildRebootCommand(destination)).submit();
+    }
+
     @NonNull
     public static String runAndGetOutput(String command) {
         StringBuilder sb = new StringBuilder();

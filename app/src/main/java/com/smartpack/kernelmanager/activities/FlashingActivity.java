@@ -36,6 +36,8 @@ import com.google.android.material.textview.MaterialTextView;
 import com.smartpack.kernelmanager.R;
 import com.smartpack.kernelmanager.utils.Common;
 import com.smartpack.kernelmanager.utils.Utils;
+import com.smartpack.kernelmanager.utils.root.RootUtils;
+import com.smartpack.kernelmanager.views.dialog.Dialog;
 
 import java.lang.ref.WeakReference;
 
@@ -67,16 +69,17 @@ public class FlashingActivity extends BaseActivity {
         mProgressMessage.setText(getString(R.string.flashing));
         mProgressMessage.setVisibility(View.VISIBLE);
         mSaveButton.setOnClickListener(v -> {
-            Utils.create("## Flasher log created by SmartPack-Kernel Manager\n\n" + Common.getFlashingResult().toString(),
-                    Utils.getInternalDataStorage() + "/flasher_log-" + Common.getZipName().replace(".zip", ""));
-            Utils.snackbar(findViewById(android.R.id.content), getString(R.string.flash_log_summary, Utils.getInternalDataStorage()
-                    + "/flasher_log-" + Common.getZipName().replace(".zip", "")));
+            String zipName = Common.getZipName() != null ? Common.getZipName().replace(".zip", "") : "flash";
+            String body = Utils.getOutput(Common.getFlashingOutput());
+            if (body.isEmpty()) {
+                body = Common.getFlashingResult().toString();
+            }
+            String outPath = Utils.getInternalDataStorage() + "/flasher_log-" + zipName + ".log";
+            Utils.create("## Flasher log created by SmartPack-Kernel Manager\n\n" + body, outPath);
+            Utils.snackbar(findViewById(android.R.id.content), getString(R.string.flash_log_summary, outPath));
         });
         mCancelButton.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-        mRebootButton.setOnClickListener(v -> {
-            getOnBackPressedDispatcher().onBackPressed();
-            Utils.rebootCommand(this);
-        });
+        mRebootButton.setOnClickListener(v -> showRebootChooser());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -91,6 +94,24 @@ public class FlashingActivity extends BaseActivity {
         mRefreshThread.start();
     }
 
+    private void showRebootChooser() {
+        String[] destinations = {"", "recovery", "bootloader", "download", "edl"};
+        new Dialog(this)
+                .setTitle(getString(R.string.reboot_options))
+                .setItems(new String[]{
+                        getString(R.string.reboot_normal),
+                        getString(R.string.reboot_recovery),
+                        getString(R.string.reboot_bootloader),
+                        getString(R.string.reboot_download),
+                        getString(R.string.reboot_edl)
+                }, (dialog, which) -> {
+                    String target = destinations[which];
+                    Utils.snackbar(findViewById(android.R.id.content), getString(R.string.rebooting) + "...");
+                    RootUtils.rebootDevice(target);
+                })
+                .show();
+    }
+
     private class RefreshThread extends Thread {
         WeakReference<FlashingActivity> mInstallerActivityRef;
         RefreshThread(FlashingActivity activity) {
@@ -102,22 +123,28 @@ public class FlashingActivity extends BaseActivity {
                 while (!isInterrupted()) {
                     Thread.sleep(250);
                     final FlashingActivity activity = mInstallerActivityRef.get();
-                    if(activity == null){
+                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
                         break;
                     }
                     activity.runOnUiThread(() -> {
+                        if (activity.isFinishing() || activity.isDestroyed()) {
+                            return;
+                        }
+                        String formatted = Utils.getOutput(Common.getFlashingOutput());
+                        boolean success = formatted.endsWith("\nsuccess") || formatted.equals("success");
                         if (Common.isFlashing()) {
                             mScrollView.fullScroll(NestedScrollView.FOCUS_DOWN);
                         } else {
                             mProgressLayout.setVisibility(View.GONE);
-                            mSaveButton.setVisibility(Utils.getOutput(Common.getFlashingOutput()).endsWith("\nsuccess") ? View.VISIBLE : View.GONE);
-                            mRebootButton.setVisibility(Utils.getOutput(Common.getFlashingOutput()).endsWith("\nsuccess") ? View.VISIBLE : View.GONE);
+                            mSaveButton.setVisibility(View.VISIBLE);
+                            mRebootButton.setVisibility(success ? View.VISIBLE : View.GONE);
                             mCancelButton.setVisibility(View.VISIBLE);
                         }
-                        mFlashingHeading.setText(Common.isFlashing() ? getString(R.string.flashing) : Utils.getOutput(Common.getFlashingOutput()).endsWith("\nsuccess") ?
+                        mFlashingHeading.setText(Common.isFlashing() ? getString(R.string.flashing) : success ?
                                 getString(R.string.flashing_finished) : getString(R.string.flashing_failed));
-                        mFlashingResult.setText(!Utils.getOutput(Common.getFlashingOutput()).isEmpty() ? Utils.getOutput(Common.getFlashingOutput())
-                                .replace("\nsuccess","") : Common.isFlashing() ? "" : Common.getFlashingResult().toString());
+                        String display = formatted.replaceFirst("(?s)\\nsuccess$", "").replaceFirst("^success$", "");
+                        mFlashingResult.setText(!display.isEmpty() ? display
+                                : Common.isFlashing() ? "" : Common.getFlashingResult().toString());
                     });
                 }
             } catch (InterruptedException ignored) {}
@@ -126,7 +153,10 @@ public class FlashingActivity extends BaseActivity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        return true;
+        if (keyCode == KeyEvent.KEYCODE_BACK && Common.isFlashing()) {
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
     }
 
 }

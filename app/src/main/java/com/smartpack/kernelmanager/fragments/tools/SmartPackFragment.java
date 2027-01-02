@@ -27,6 +27,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Environment;
 import android.view.Menu;
 
@@ -42,6 +43,7 @@ import com.smartpack.kernelmanager.utils.Prefs;
 import com.smartpack.kernelmanager.utils.Utils;
 import com.smartpack.kernelmanager.utils.ViewUtils;
 import com.smartpack.kernelmanager.utils.root.RootUtils;
+import com.smartpack.kernelmanager.utils.tools.Backup;
 import com.smartpack.kernelmanager.utils.tools.KernelUpdater;
 import com.smartpack.kernelmanager.utils.tools.SmartPack;
 import com.smartpack.kernelmanager.views.dialog.Dialog;
@@ -145,6 +147,31 @@ public class SmartPackFragment extends RecyclerViewFragment {
         kernelinfo.setSummary(RootUtils.runAndGetOutput("uname -r"));
 
         items.add(kernelinfo);
+
+        DescriptionView slotInfo = new DescriptionView();
+        slotInfo.setTitle(getString(R.string.active_slot_title));
+        if (Backup.isABDevice()) {
+            String slot = Backup.getBootSlot();
+            String hal = Backup.getHalInfo();
+            slotInfo.setSummary(hal.isEmpty() ? slot : (slot + " • HAL " + hal));
+        } else {
+            slotInfo.setSummary(getString(R.string.non_ab_device));
+        }
+        items.add(slotInfo);
+
+        String susfs = Backup.getSusfsVersion();
+        if (!susfs.isEmpty()) {
+            DescriptionView susfsView = new DescriptionView();
+            susfsView.setTitle(getString(R.string.susfs_version));
+            susfsView.setSummary(susfs);
+            items.add(susfsView);
+        }
+
+        DescriptionView flashZip = new DescriptionView();
+        flashZip.setTitle(getString(R.string.flash_zip_title));
+        flashZip.setSummary(getString(R.string.flash_zip_summary));
+        flashZip.setOnItemClickListener(item -> showFlashPickerChooser());
+        items.add(flashZip);
 
         GenericInputView updateChannel = new GenericInputView();
         updateChannel.setMenuIcon(ViewUtils.getWhiteColoredIcon(R.drawable.ic_dots, requireActivity()));
@@ -402,19 +429,28 @@ public class SmartPackFragment extends RecyclerViewFragment {
                     R.array.reboot_options), (dialog, i) -> {
                         switch (i) {
                             case 0:
-                                Execute(Utils.prepareReboot() + " -p");
+                                Utils.snackbar(getRootView(), getString(R.string.rebooting) + "...");
+                                RootUtils.rebootDevice("shutdown");
                                 break;
                             case 1:
                                 Utils.snackbar(getRootView(), getString(R.string.rebooting_message));
                                 Execute(Utils.prepareReboot());
                                 break;
                             case 2:
-                                Utils.snackbar(getRootView(), getString(R.string.rebooting_message));
-                                Execute(Utils.prepareReboot() + " recovery");
+                                Utils.snackbar(getRootView(), getString(R.string.rebooting) + "...");
+                                RootUtils.rebootDevice("recovery");
                                 break;
                             case 3:
-                                Utils.snackbar(getRootView(), getString(R.string.rebooting_message));
-                                Execute(Utils.prepareReboot() + " bootloader");
+                                Utils.snackbar(getRootView(), getString(R.string.rebooting) + "...");
+                                RootUtils.rebootDevice("bootloader");
+                                break;
+                            case 4:
+                                Utils.snackbar(getRootView(), getString(R.string.rebooting) + "...");
+                                RootUtils.rebootDevice("download");
+                                break;
+                            case 5:
+                                Utils.snackbar(getRootView(), getString(R.string.rebooting) + "...");
+                                RootUtils.rebootDevice("edl");
                                 break;
                         }
                     }).setOnDismissListener(dialog -> mOptionsDialog = null);
@@ -519,12 +555,80 @@ public class SmartPackFragment extends RecyclerViewFragment {
     @Override
     protected void onTopFabClick() {
         super.onTopFabClick();
-        FilePicker filePicker = new FilePicker(pickFileForFlashing, requireActivity());
-        filePicker.setExtension("zip");
-        filePicker.setPath(Environment.getExternalStorageDirectory().toString());
-        filePicker.setAccentColor(ViewUtils.getThemeAccentColor(requireContext()));
-        filePicker.launch();
+        showFlashPickerChooser();
     }
+
+    private void showFlashPickerChooser() {
+        new Dialog(requireActivity())
+                .setTitle(getString(R.string.flash_zip_title))
+                .setItems(new String[]{
+                        getString(R.string.flash_picker_saf),
+                        getString(R.string.flash_picker_root)
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        pickSafZip.launch(new String[]{"application/zip", "application/octet-stream", "*/*"});
+                    } else {
+                        FilePicker filePicker = new FilePicker(pickFileForFlashing, requireActivity());
+                        filePicker.setExtension("zip");
+                        filePicker.setPath(Environment.getExternalStorageDirectory().toString());
+                        filePicker.setAccentColor(ViewUtils.getThemeAccentColor(requireContext()));
+                        filePicker.launch();
+                    }
+                })
+                .show();
+    }
+
+    private void confirmAndFlash(File file, Uri uri, String displayName, long sizeBytes) {
+        String warn = sizeBytes >= 100000000L
+                ? ("\n\n" + getString(R.string.file_size_limit, (sizeBytes / 1000000L)))
+                : "";
+        Dialog dlg = new Dialog(requireActivity());
+        dlg.setIcon(R.mipmap.ic_launcher);
+        dlg.setTitle(getString(R.string.flasher));
+        dlg.setMessage(getString(R.string.sure_message, displayName) + warn);
+        dlg.setNegativeButton(getString(R.string.cancel), (dialogInterface, i) -> {});
+
+        if (Backup.isABDevice()) {
+            String active = Backup.getBootSlot();
+            String inactive = Backup.getInactiveSlot();
+            dlg.setNeutralButton(getString(R.string.flash_slot_inactive, inactive), (d, i) -> {
+                if (uri != null) {
+                    SmartPack.flashingUriTask(uri, inactive, requireActivity());
+                } else {
+                    SmartPack.flashingTask(file, inactive, requireActivity());
+                }
+            });
+            dlg.setPositiveButton(getString(R.string.flash_slot_active, active), (d, i) -> {
+                if (uri != null) {
+                    SmartPack.flashingUriTask(uri, active, requireActivity());
+                } else {
+                    SmartPack.flashingTask(file, active, requireActivity());
+                }
+            });
+        } else {
+            dlg.setPositiveButton(getString(R.string.flash), (dialogInterface, i) -> {
+                if (uri != null) {
+                    SmartPack.flashingUriTask(uri, null, requireActivity());
+                } else {
+                    SmartPack.flashingTask(file, requireActivity());
+                }
+            });
+        }
+        dlg.show();
+    }
+
+    ActivityResultLauncher<String[]> pickSafZip = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(),
+            uri -> {
+                if (uri == null || getActivity() == null) return;
+                String name = Utils.getDisplayName(requireActivity(), uri);
+                if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+                    Utils.snackbar(getRootView(), getString(R.string.wrong_extension, ".zip"));
+                    return;
+                }
+                confirmAndFlash(null, uri, name, 0L);
+            }
+    );
 
     @SuppressLint({"StringFormatInvalid", "StringFormatMatches"})
     ActivityResultLauncher<Intent> pickFileForFlashing = registerForActivityResult(
@@ -532,16 +636,7 @@ public class SmartPackFragment extends RecyclerViewFragment {
             result -> {
                 if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && FilePicker.getSelectedFile().exists()) {
                     File mSelectedFile = FilePicker.getSelectedFile();
-                    new Dialog(requireActivity())
-                            .setIcon(R.mipmap.ic_launcher)
-                            .setTitle(getString(R.string.flasher))
-                            .setMessage(getString(R.string.sure_message, mSelectedFile.getName()) + (SmartPack.fileSize(mSelectedFile) >= 100000000 ?
-                                    ("\n\n") + getString(R.string.file_size_limit, (SmartPack.fileSize(mSelectedFile) / 1000000)) : ""))
-                            .setNegativeButton(getString(R.string.cancel), (dialogInterface, i) -> {
-                            })
-                            .setPositiveButton(getString(R.string.flash), (dialogInterface, i) -> SmartPack.flashingTask(
-                                    mSelectedFile, requireActivity())
-                            ).show();
+                    confirmAndFlash(mSelectedFile, null, mSelectedFile.getName(), SmartPack.fileSize(mSelectedFile));
                 }
             }
     );

@@ -35,6 +35,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.text.Html;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -604,11 +605,69 @@ public class Utils {
     }
 
     public static boolean isMagiskBinaryExist(String command) {
-        return !RootUtils.runAndGetError("/data/adb/magisk/busybox " + command).contains("applet not found");
+        String bb = magiskBusyBox();
+        if (bb == null || bb.isEmpty()) return false;
+        return !RootUtils.runAndGetError("'" + bb + "' " + command).contains("applet not found");
     }
 
     public static String magiskBusyBox() {
-        return "/data/adb/magisk/busybox";
+        String[] candidates = {
+                "/data/adb/magisk/busybox",
+                "/data/adb/ksu/bin/busybox",
+                "/data/adb/ap/bin/busybox",
+                "/system/xbin/busybox",
+                "/system/bin/busybox"
+        };
+        for (String path : candidates) {
+            if (existFile(path)) {
+                return path;
+            }
+        }
+        String which = RootUtils.runAndGetOutput("command -v busybox 2>/dev/null");
+        return !which.isEmpty() ? which : "/data/adb/magisk/busybox";
+    }
+
+    public static String getDisplayName(Context context, Uri uri) {
+        if (uri == null) return "kernel.zip";
+        if ("file".equalsIgnoreCase(uri.getScheme()) && uri.getPath() != null) {
+            return new File(uri.getPath()).getName();
+        }
+        try (Cursor cursor = context.getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    String name = cursor.getString(idx);
+                    if (name != null && !name.trim().isEmpty()) {
+                        return name.trim();
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        String last = uri.getLastPathSegment();
+        return (last != null && !last.trim().isEmpty()) ? last.trim() : "kernel.zip";
+    }
+
+    public static boolean copyUriToFile(Context context, Uri uri, File dest) {
+        if (context == null || uri == null || dest == null) return false;
+        File parent = dest.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
+        }
+        try (InputStream in = context.getContentResolver().openInputStream(uri);
+             FileOutputStream out = new FileOutputStream(dest)) {
+            if (in == null) return false;
+            byte[] buf = new byte[8192];
+            int len;
+            while ((len = in.read(buf)) != -1) {
+                out.write(buf, 0, len);
+            }
+            out.flush();
+            return dest.exists() && dest.length() > 0;
+        } catch (IOException ignored) {
+            return false;
+        }
     }
 
     public static void downloadFile(String path, String url) {
@@ -722,15 +781,27 @@ public class Utils {
     }
 
     public static String getOutput(List<String> output) {
-        List<String> mData = new ArrayList<>();
-        for (String line : output.toString().substring(1, output.toString().length() - 1).replace(
-                ", ","\n").replace("ui_print","").split("\\r?\\n")) {
-            if (!line.startsWith("progress")) {
-                mData.add(line);
+        if (output == null || output.isEmpty()) {
+            return "";
+        }
+        List<String> snapshot = new ArrayList<>(output);
+        StringBuilder sb = new StringBuilder();
+        for (String rawLine : snapshot) {
+            if (rawLine == null) continue;
+            String line = rawLine.replace("\r", "");
+            String trimmed = line.trim();
+            if (trimmed.startsWith("progress ") || trimmed.startsWith("__SPKM_RC__=")) {
+                continue;
+            }
+            if (trimmed.startsWith("ui_print")) {
+                line = line.replaceFirst("^\\s*ui_print\\s?", "");
+            }
+            if (!line.trim().isEmpty()) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(line);
             }
         }
-        return mData.toString().substring(1, mData.toString().length() - 1).replace(", ","\n")
-                .replaceAll("(?m)^[ \t]*\r?\n", "");
+        return sb.toString();
     }
 
     public static void setLanguage(String locale, Context context) {

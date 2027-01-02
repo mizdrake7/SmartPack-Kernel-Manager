@@ -15,7 +15,9 @@ import com.smartpack.kernelmanager.utils.kernel.cpu.Uclamp;
 import com.smartpack.kernelmanager.utils.kernel.devfreq.Devfreq;
 import com.smartpack.kernelmanager.utils.kernel.io.IO;
 import com.smartpack.kernelmanager.utils.other.Contributors;
+import com.smartpack.kernelmanager.utils.root.RootUtils;
 import com.smartpack.kernelmanager.utils.tools.Backup;
+import com.smartpack.kernelmanager.utils.tools.SmartPack;
 import com.smartpack.kernelmanager.utils.tools.UpdateCheck;
 
 import org.junit.Test;
@@ -168,5 +170,68 @@ public class KernelFeaturesTest {
         assertFalse(AllThermalSensors.isTemperatureZone("soc"));
         assertFalse(AllThermalSensors.isTemperatureZone(""));
         assertFalse(AllThermalSensors.isTemperatureZone(null));
+    }
+
+    @Test
+    public void patchesAnyKernelUpdateBinaryAndEvaluatesReturnCodes() {
+        String sample = "OUTFD=$2;\n"
+                + "$BB chmod -R 755 tools bin;\n"
+                + "ui_print \"Done!\";\n";
+        String patched = SmartPack.patchAnyKernelUpdateBinary(sample, false);
+        assertTrue(patched.contains("cp -f \"$F/busybox\" \"$AKHOME/tools\";"));
+        assertFalse(patched.contains("mkbootfs"));
+
+        String patchedMkbootfs = SmartPack.patchAnyKernelUpdateBinary(sample, true);
+        assertTrue(patchedMkbootfs.contains("cp -f \"$F/mkbootfs\" \"$AKHOME/tools\";"));
+
+        List<String> okOut = Arrays.asList("ui_print AnyKernel3", "ui_print Done!", "__SPKM_RC__=0");
+        assertEquals(0, SmartPack.parseFlashReturnCode(okOut, 1));
+        assertTrue(SmartPack.isAnyKernelSuccess(0, okOut));
+
+        List<String> fake127 = Arrays.asList("ui_print Patching...", "sched_setattr: not found", "ui_print Done!", "__SPKM_RC__=127");
+        assertEquals(127, SmartPack.parseFlashReturnCode(fake127, 0));
+        assertTrue(SmartPack.isAnyKernelSuccess(127, fake127));
+
+        List<String> realFail = Arrays.asList("ui_print Unsupported device", "__SPKM_RC__=1");
+        assertFalse(SmartPack.isAnyKernelSuccess(1, realFail));
+    }
+
+    @Test
+    public void formatsFlashOutputAndRebootCommandsCleanly() {
+        List<String> raw = Arrays.asList(
+                "ui_print Kernel, Version 6.1",
+                "progress 0.50 0.00",
+                "ui_print ",
+                "ui_print Done!",
+                "__SPKM_RC__=0",
+                "success"
+        );
+        String formatted = Utils.getOutput(raw);
+        assertTrue(formatted.contains("Kernel, Version 6.1\nDone!\nsuccess"));
+        assertFalse(formatted.contains("progress"));
+        assertFalse(formatted.contains("__SPKM_RC__"));
+
+        assertEquals("sync; /system/bin/svc power reboot || /system/bin/reboot",
+                RootUtils.buildRebootCommand(""));
+        assertTrue(RootUtils.buildRebootCommand("recovery").contains("keyevent 26"));
+        assertTrue(RootUtils.buildRebootCommand("edl").contains("edl"));
+        assertTrue(RootUtils.buildRebootCommand("download").contains("download"));
+        assertTrue(RootUtils.buildRebootCommand("shutdown").contains("shutdown"));
+    }
+
+    @Test
+    public void includesDynamicAndModernPartitionCandidates() {
+        List<String> dtbo = Backup.formatSlotPartitionCandidates("_b", "dtbo");
+        assertTrue(dtbo.contains("/dev/block/bootdevice/by-name/dtbo_b"));
+        assertTrue(dtbo.contains("/dev/block/by-name/dtbo_b"));
+        assertTrue(dtbo.contains("/dev/block/mapper/dtbo_b"));
+
+        assertEquals("_a", Backup.normalizeSlotSuffix("_a"));
+        assertEquals("_a", Backup.normalizeSlotSuffix("a"));
+        assertEquals("_a", Backup.normalizeSlotSuffix("0"));
+        assertEquals("_b", Backup.normalizeSlotSuffix(" _B "));
+        assertEquals("_b", Backup.normalizeSlotSuffix("1"));
+        assertEquals("", Backup.normalizeSlotSuffix(""));
+        assertEquals("", Backup.normalizeSlotSuffix(null));
     }
 }

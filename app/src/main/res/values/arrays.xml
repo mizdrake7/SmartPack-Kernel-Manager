@@ -106,6 +106,8 @@
         <item>@string/reboot_normal</item>
         <item>@string/reboot_recovery</item>
         <item>@string/reboot_bootloader</item>
+        <item>@string/reboot_download</item>
+        <item>@string/reboot_edl</item>
     </string-array>
 
     <!-- Settings -->

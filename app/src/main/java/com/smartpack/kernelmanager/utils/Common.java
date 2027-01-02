@@ -81,6 +81,7 @@ public class Common {
         List<sSerializableItems> mData = new ArrayList<>();
         mData.add(new sSerializableItems(null, "Willi Ye", "Kernel Adiutor", "https://github.com/Grarak/KernelAdiutor"));
         mData.add(new sSerializableItems(null, "Chris Renshaw", "Auto-flashing", "https://github.com/osm0sis"));
+        mData.add(new sSerializableItems(null, "capntrips & fatalcoder524", "KernelFlasher", "https://github.com/fatalcoder524/KernelFlasher"));
         mData.add(new sSerializableItems(null, "John Wu", "libsu", "https://github.com/topjohnwu/libsu"));
         mData.add(new sSerializableItems(null, "Joe Maples", "Spectrum", "https://github.com/frap129/spectrum"));
         mData.add(new sSerializableItems(null, "CyanogenMod", "Platform SDK", "https://github.com/CyanogenMod/cm_platform_sdk"));
